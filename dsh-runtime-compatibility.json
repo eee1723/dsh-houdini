@@ -10,13 +10,15 @@
       "browserAuth": "process-token-api-peer-signed-cookie-v2",
       "trajectorySource": "useTrajectory(snapshot.eventNodes)",
       "sessionFormatVersion": 4,
-      "verificationStatus": "candidate",
-      "verifiedOn": [],
+      "verificationStatus": "official-desktop-plugin-verified",
+      "verifiedOn": [
+        "Official Windows x64 Desktop 0.3.0-rc.2 with bundled Node 24.22.3, Cordis 4.2.0 and Schemastery 3.20.0",
+        "Native registry update from 0.1.14 in an owned profile with preserved native session, plugin activation, root client and scoped Houdini tools",
+        "Installed helper and main-thread scene editing on Houdini 21.0.440 and 22.0.368; native and nested receipt observation in the official agent loop"
+      ],
       "pendingVerification": [
-        "Official Windows x64 Desktop 0.3.0-rc.2 plugin activation, root client and scoped Houdini tools",
-        "Same-package installation and Houdini 21/22 execution boundary and live editing verification",
-        "Native Desktop UI installation, enable/disable and session retention checks",
-        "Existing end-user profiles, system dsh:// activation, real model accounts and user scenes"
+        "Existing end-user profiles, system dsh:// activation, real model accounts and user scenes",
+        "Packaged Desktop application update/protocol lifecycle; isolated development-carrier UI checks do not establish those OS integrations"
       ]
     }
   ]

@@ -111,7 +111,7 @@ async function nativeState(check=false,kind='migration'){
   assert(Number.isSafeInteger(throughSeq),'The preservation baseline needs the exact last original event')
   const state={sessionId,agentPreset,records:history.records,throughSeq,modelSelection:projection.values.modelSelection,
    modes:(await rpc('agentPresets/list')).presets.map(row=>({id:row.id,isDefault:row.isDefault})),
-   modelCatalog:await rpc('session/modelCatalog')}
+   modelCatalog:await rpc('models/catalog')}
   assert.deepEqual(state.modelSelection.lastUsed,selected.selected)
   assert.deepEqual(state.modelSelection.next,selected.selected)
   await fs.writeFile(stateFile,JSON.stringify(state,null,2))
@@ -124,7 +124,7 @@ async function nativeState(check=false,kind='migration'){
  const projection=await rpc('session/projections',{request:{sessionId:state.sessionId}})
  assert.deepEqual(projection.values.modelSelection,state.modelSelection,'Source migration/update changed the recorded model selection')
  assert.equal(projection.values.agentPreset,state.agentPreset??'standard')
- assert.deepEqual(await rpc('session/modelCatalog'),state.modelCatalog,'Owned model settings did not survive source migration/update')
+ assert.deepEqual(await rpc('models/catalog'),state.modelCatalog,'Owned model settings did not survive source migration/update')
  const roster=await rpc('agentPresets/list')
  for(const mode of state.modes)assert(roster.presets.some(row=>row.id===mode.id&&row.isDefault===mode.isDefault),'Existing Native mode changed: '+mode.id)
  report[kind+'StatePreserved']=true
@@ -477,7 +477,7 @@ try{
  const credentialView=await rpc('credentials/describe',{refs:[saved.service.credentialRef]})
  assert.equal(credentialView[saved.service.credentialRef].configured,true)
  assert(!Object.hasOwn(credentialView[saved.service.credentialRef],'value'))
- const modelCatalogue=await rpc('session/modelCatalog')
+ const modelCatalogue=await rpc('models/catalog')
  assert(JSON.stringify(modelCatalogue).includes('scripted-chat'))
  assert(!JSON.stringify(modelCatalogue).includes('owned-asr-id'),'ASR configuration must not create a fake chat model')
  await click('document.querySelector("[data-houdini-video-key]")','reopen native credential field')
@@ -517,14 +517,14 @@ try{
   await preservedRoster(before,false)
   const nativeSettings=await rpc('settings/describe')
   assert(nativeSettings.namespaces.some(row=>row.ns==='llm-pi-ai'))
-  const catalogue=await rpc('session/modelCatalog');assert(JSON.stringify(catalogue).includes('scripted-chat'))
+  const catalogue=await rpc('models/catalog');assert(JSON.stringify(catalogue).includes('scripted-chat'))
   await click(`document.querySelector('[data-row-key="session:${initial.sessionId}"]')`,'Native original blank after uninstall')
   const remained=await until(NATIVE_SELECTION,'default blank after uninstall')
   assert.equal(remained.sessionId,initial.sessionId);assert.equal(remained.agentPreset,'standard')
   await shot('remote-uninstalled-default-native')
   report.nativeLifecycle={disabled:true,houdiniRemoved:true,reEnabled:true,uninstalled:true,originalDefaultSessionPreserved:true,nativeModelSettingsPreserved:true}
   }else{
-   assert(JSON.stringify(await rpc('session/modelCatalog')).includes('scripted-chat'))
+   assert(JSON.stringify(await rpc('models/catalog')).includes('scripted-chat'))
    await click(`document.querySelector('[data-row-key="session:${initial.sessionId}"]')`,'Native original blank after update and restoration')
    const remained=await until(NATIVE_SELECTION,'original default conversation after update and restoration')
    assert.equal(remained.sessionId,initial.sessionId);assert.equal(remained.agentPreset,'standard')
