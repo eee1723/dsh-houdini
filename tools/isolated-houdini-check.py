@@ -385,6 +385,16 @@ def manifest_input_root(path, manifest, base=None):
 def manifest_inputs(manifest):
     """Same bounded file declarations used by the Host's DSH read-policy check."""
     inputs = [relative_file(manifest[key]) for key in ('hip', 'script') if key in manifest]
+    libraries = manifest.get('hda_libraries', [])
+    if not isinstance(libraries, list):
+        raise ValueError('hda_libraries must be an array of relative HDA/OTL files')
+    for library in libraries:
+        name = relative_file(library)
+        if not name.lower().endswith(('.hda', '.hdalc', '.hdanc', '.otl', '.otllc', '.otlnc')):
+            raise ValueError('hda_libraries requires HDA/OTL files')
+        inputs.append(name)
+    if len(inputs) > INPUT_POLICY['maxFiles']:
+        raise ValueError('Declared inputs exceed %d files' % INPUT_POLICY['maxFiles'])
     files = manifest.get('files', [])
     if not isinstance(files, list):
         raise ValueError('files must be an array of relative files or frame sequences')
@@ -436,9 +446,9 @@ def inline_code_bytes(manifest):
 
 def validate_manifest(data):
     """The sole syntax, sequence and check contract. No filesystem/HOM access."""
-    if not isinstance(data, dict) or set(data) - {'script', 'hip', 'code', 'input_root', 'files', 'checks'} \
+    if not isinstance(data, dict) or set(data) - {'script', 'hip', 'code', 'input_root', 'files', 'hda_libraries', 'checks'} \
             or not ({'script', 'hip', 'code'} & set(data)):
-        raise ValueError('manifest requires script, hip and/or inline code, plus optional input_root/files/checks')
+        raise ValueError('manifest requires script, hip and/or inline code, plus optional input_root/files/hda_libraries/checks')
     if {'script', 'code'} <= set(data):
         raise ValueError('manifest selects script or inline code, not both')
     if 'script' in data and not relative_file(data['script']).endswith('.py'):
@@ -657,7 +667,7 @@ def worker(request_file):
             # No existing scene is loaded/saved; $HIP only anchors new artifacts.
             if Path(hou.hipFile.path()).name.lower() != 'untitled.hip':
                 raise RuntimeError('worker did not start with a new scene')
-            hou.hipFile.setName(str(directory / 'scene.hip'))
+            hou.hipFile.setName((directory / 'scene.hip').as_posix())
             manifest = request['manifest']
             input_directory = directory / 'inputs'
             script = input_directory / manifest['script'] if 'script' in manifest else None
@@ -668,6 +678,23 @@ def worker(request_file):
             sys.path.insert(0, str(input_directory))
             if script is not None:
                 sys.path.insert(0, str(script.parent))
+            if manifest.get('hda_libraries'):
+                result['phase'] = 'hda_load'
+                result['hda_libraries'] = []
+                write_json(result_file, result)
+                for name in manifest['hda_libraries']:
+                    library = regular_file(input_directory, name)
+                    # A current-HIP installation is discarded by hipFile.load.
+                    # The scanned-library scope lives in this disposable worker.
+                    try:
+                        hou.hda.installFile(library.as_posix(), 'Scanned Asset Library Directories', force_use_assets=True)
+                        definitions = hou.hda.definitionsInFile(library.as_posix())
+                    except hou.Error as error:
+                        raise ValueError(f'Cannot load declared HDA library {name}: {error}') from error
+                    if not definitions:
+                        raise ValueError(f'No definitions in declared HDA library {name}')
+                    result['hda_libraries'].append({'file': name, 'types': [
+                        definition.nodeTypeCategory().name() + '/' + definition.nodeTypeName() for definition in definitions]})
             result['phase'] = 'snapshot_load' if 'hip' in manifest else 'builder'
             write_json(result_file, result)
             if 'hip' in manifest:
@@ -676,7 +703,7 @@ def worker(request_file):
                 # to a path, pre-existing scene, or original user's live nodes.
                 before={int(n.sessionId()) for n in hou.node('/').allSubChildren()}
                 warnings=[]
-                try:hou.hipFile.load(str(snapshot),suppress_save_prompt=True,ignore_load_warnings=False)
+                try:hou.hipFile.load(snapshot.as_posix(),suppress_save_prompt=True,ignore_load_warnings=False)
                 except hou.LoadWarning as error:
                     from dsh_load_warnings import preview
                     original=str(error);excerpt,omitted=preview(original)

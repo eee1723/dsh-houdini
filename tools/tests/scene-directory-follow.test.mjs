@@ -1,8 +1,7 @@
 import {foldExecutorBinding} from '../../lib/executor-identity-projection.js'
-import {fixtureProjectionContext} from './fixture-session.mjs'
+import {createFixtureSession,fixtureProjectionContext} from './fixture-session.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import {Session} from '@deepseek-ai/dsh-session'
 import {HoudiniBridge} from '../../lib/bridge.js'
 import {ExecutorBinding} from '../../lib/executor-binding.js'
 import {installSceneRecovery} from '../../lib/scene-recovery.js'
@@ -13,7 +12,7 @@ const scene='d'.repeat(32),epoch='e'.repeat(32)
 const original={status:'connected',executor_id:executor,checkpoint_id:checkpoint,hip_path:file,scene_id:scene,scene_epoch:epoch,
  successful_save:{checkpoint_id:checkpoint,hip_path:file}}
 async function fixture(value,available=true,saveAs=true){
- const base=Session.create('follow-test'),moves=[]
+ const base=createFixtureSession('follow-test'),moves=[]
  await new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents())).select(base,{executor_id:executor,runtime_id:executor,registration_id:executor,scene_id:scene,scene_epoch:epoch,hip_path:path.join(old,'project.hip'),hip_is_new:false})
  const session={id:base.id,header:{cwd:old},get seq(){return base.seq},eventAt:(...args)=>base.eventAt(...args),snapshotEvents:()=>base.snapshotEvents(),append:(...args)=>base.append(...args)}
  const agent={id:base.id,session,status:'idle',inject:message=>base.append('agent/inbox/spliced',{target:'next-step',start:0,inserted:[message]})},bridge=new HoudiniBridge('http://127.0.0.1:1',100,executor)

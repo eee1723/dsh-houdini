@@ -2,8 +2,9 @@ import {requestExecutionOrigin} from '../../lib/execution-facts.js'
 import {foldExecutorBinding} from '../../lib/executor-identity-projection.js'
 import assert from 'node:assert/strict'
 import {Context} from '@deepseek-ai/cordis'
-import {Session} from '@deepseek-ai/dsh-session'
+import {PersistedSessionDataService} from '@deepseek-ai/dsh-session-data-persisted'
 import {SessionProjectionRegistry} from '@deepseek-ai/dsh-session-projection'
+import {createFixtureSession} from './fixture-session.mjs'
 import {createToolResultMessage} from '@deepseek-ai/dsh-llm'
 import {ExecutorBinding,recordedExecutorIdentity} from '../../lib/executor-binding.js'
 import {houdiniSnapshot,recordHoudiniContext,workspaceOpeningMessage,recordHoudiniJobExecution} from '../../lib/dsh-adapter.js'
@@ -12,9 +13,10 @@ import {executionHistory} from '../../lib/execution-history.js'
 import {executorIdentityProjection as projection,foldExecutorState,projectedExecutorState,projectedExecutionFacts,projectedExecutorBindingState,projectedExecutorIdentity,registerExecutorIdentityProjection}
   from '../../lib/executor-identity-projection.js'
 const first='a'.repeat(32),second='b'.repeat(32),ctx=new Context()
+new PersistedSessionDataService(ctx)
 new SessionProjectionRegistry(ctx)
 await registerExecutorIdentityProjection(ctx)
-const session=Session.create('identity-projection')
+const session=createFixtureSession('identity-projection')
 const binding=new ExecutorBinding(current=>projectedExecutorBindingState(ctx,current))
 await binding.ensure(session,first)
 assert.deepEqual(projectedExecutorBindingState(ctx,session),{identity:first,bindingRecorded:true})
@@ -30,7 +32,7 @@ session.append('tool/result',{turn:1,step:1,message:{role:'tool',source:{kind:'t
 assert.throws(()=>projectedExecutorIdentity(ctx,session),/more than one executor/)
 assert.throws(()=>recordedExecutorIdentity(session.snapshotEvents()),/more than one executor/)
 console.log('executor identity: shared fold covers native and declared nested facts passed')
-const fresh=Session.create('queued-binding')
+const fresh=createFixtureSession('queued-binding')
 let injected
 const freshAgent={session:fresh,inject:message=>{injected=message;fresh.append('agent/inbox/spliced',{target:'next-step',start:0,inserted:[message]})}}
 await new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()),(_session,message)=>recordHoudiniContext(freshAgent,message)).ensure(fresh,first)
@@ -38,7 +40,7 @@ assert(fresh.snapshotEvents().every(event=>event.type!=='user/message'),'unseede
 assert.equal(recordedExecutorIdentity(fresh.snapshotEvents()),first,'durable pending context is already the selected binding')
 fresh.append('user/message',injected,{surfaceOp:'append'})
 assert.equal(recordedExecutorIdentity(fresh.snapshotEvents()),first,'consuming the native inbox does not create a second binding')
-const delayed=Session.create('delayed-binding')
+const delayed=createFixtureSession('delayed-binding')
 let queuedMessage
 await new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()),(_session,message)=>{
   queuedMessage=message
@@ -49,7 +51,7 @@ delayed.append('user/message',recoveryMessage({schema:2,kind:'executor_recovery'
   runtime_id:'1'.repeat(32),hip_path:'C:/fixture/project.hip',restored_nodes:1}),{surfaceOp:'append'})
 delayed.append('user/message',queuedMessage,{surfaceOp:'append'})
 assert.equal(recordedExecutorIdentity(delayed.snapshotEvents()),second,'late consumption of an already recorded binding cannot undo a verified recovery')
-const empty=Session.create('unexecuted-reselection'),pending=[]
+const empty=createFixtureSession('unexecuted-reselection'),pending=[]
 const initial=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()),(_session,message)=>{
   pending.push(message);empty.append('agent/inbox/spliced',{target:'next-step',start:pending.length-1,inserted:[message]})
 })
@@ -134,7 +136,7 @@ assert.equal(cstate.invalid,null)
 console.log('executor identity: copy identity not inherited, needsReview without observed identity, queued project rewrite detected')
 
 // New choices fence observations by both the selection revision and exact scene.
-const selectionSession=Session.create('late-target-results'),select=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
+const selectionSession=createFixtureSession('late-target-results'),select=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
 const snapshot=(id,runtime='5'.repeat(32),epoch='6'.repeat(32))=>({executor_id:id,runtime_id:runtime,
   scene_epoch:epoch,scene_id:'7'.repeat(32),registration_id:'8'.repeat(32),hip_path:'C:/selected/asset.hip',hip_is_new:false})
 await select.select(selectionSession,snapshot(first))
@@ -157,7 +159,7 @@ selectionSession.append('tool/result',{message:{source:{callId:'after-clear'}},m
 assert.equal(foldExecutorState(selectionSession.snapshotEvents()).selectedTarget,null,'receipts never bind a cleared conversation')
 console.log('target projection: explicit selection fences old receipts, follows same-scene observations, and clear stays unbound')
 
-const reordered=Session.create('same-scene-reordered-paths'),reorderedBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
+const reordered=createFixtureSession('same-scene-reordered-paths'),reorderedBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
 await reorderedBinding.select(reordered,{...snapshot(first),workspace_path:'C:/before'})
 for(const callId of ['earlier-observation','later-observation'])
   reordered.append('tool/call',{callId,name:'houdini_inspect',arguments:'{}'})
@@ -177,7 +179,7 @@ console.log('target projection: reordered same-scene receipts keep the accepted 
 
 // Restoring this scene's old node permissions is metadata inside the current
 // tool request, not another target selection or a boundary that retires it.
-const permissions=Session.create('ownership-metadata-current-request'),permissionBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
+const permissions=createFixtureSession('ownership-metadata-current-request'),permissionBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
 await permissionBinding.select(permissions,snapshot(first))
 await permissionBinding.select(permissions,snapshot(second))
 const boundary=foldExecutorState(permissions.snapshotEvents()).recoverySeq
@@ -206,7 +208,7 @@ console.log('same-target ownership metadata preserves the in-flight request and 
 // DSH records the first tool call before its resolver chooses the sole scene.
 // It is the one case where an unbound pending call belongs to the new choice.
 for(const unknown of [false,true]) {
-  const firstUse=Session.create('first-use-'+unknown),firstBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents())),callId='first-call'
+  const firstUse=createFixtureSession('first-use-'+unknown),firstBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents())),callId='first-call'
   firstUse.append('tool/call',{callId,name:'houdini_exec',arguments:'{}'})
   assert.equal(foldExecutorState(firstUse.snapshotEvents()).pending[callId],null)
   await firstBinding.select(firstUse,snapshot(first))
@@ -232,7 +234,7 @@ for(const unknown of [false,true]) {
   }
 }
 console.log('first-use selection adopts only genuinely unbound pending calls and preserves their actual or unknown results')
-const afterClear=Session.create('cleared-call-must-not-follow'),afterClearBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
+const afterClear=createFixtureSession('cleared-call-must-not-follow'),afterClearBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
 await afterClearBinding.select(afterClear,snapshot(first))
 await afterClearBinding.select(afterClear,null)
 afterClear.append('tool/call',{callId:'issued-while-cleared',name:'houdini_inspect',arguments:'{}'})
@@ -249,11 +251,13 @@ assert.equal(executionHistory(afterClear.snapshotEvents()).calls.has('issued-whi
 // The actual DSH registry owns the hot cursor, not a plugin-side event cache.
 // A hydrated Host and a second selected session must keep their own facts even
 // after the log becomes large; ordinary online reads cannot reopen that log.
-const hotCtx=new Context(),hotRegistry=new SessionProjectionRegistry(hotCtx)
+const hotCtx=new Context()
+new PersistedSessionDataService(hotCtx)
+const hotRegistry=new SessionProjectionRegistry(hotCtx)
 let applied=0
 const hotHandle=await hotRegistry.register({...projection,apply(state,event){applied++;return projection.apply(state,event)}})
 hotCtx.provide('houdiniExecutorState',{stateOf:session=>hotHandle.stateOf(session)})
-const hot=Session.create('projection-long-history'),hotBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
+const hot=createFixtureSession('projection-long-history',undefined,undefined,hotCtx.get('sessionData')),hotBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
 const hotTarget=snapshot(first),hotRef=hotTarget.runtime_id+'.'+'8'.repeat(32)
 await hotBinding.select(hot,hotTarget)
 for(let i=0;i<100000;i++)hot.append('step/start',{turn:1,step:i+1})
@@ -262,7 +266,7 @@ hot.append('tool/result',{message:createToolResultMessage({callId:'live-submit',
   request_ref:hotRef,owner_call:'live-submit',executor_id:first,runtime_id:hotTarget.runtime_id,
   scene_epoch:hotTarget.scene_epoch,status:'job_submitted'}}}},{surfaceOp:'append'})
 const hotState=projectedExecutorState(hotCtx,hot),afterMaterialize=applied
-const events=hot.snapshotEvents(),checkpoint=hotRegistry.checkpoint(hot)
+const events=hot.snapshotEvents(),checkpoint=hotCtx.get('sessionData').getStates(hot.readonlyView())
 assert.equal('rows' in hotState.execution.current,false,'online projection retains no complete result history')
 assert(JSON.stringify(checkpoint).length<10000,'unrelated long history does not become a second stored log')
 hot.snapshotEvents=()=>{throw Error('hot online consumer attempted a full history read')}
@@ -276,13 +280,17 @@ assert.equal(applied,afterMaterialize,'repeated online reads do not refold even 
 hot.append('step/start',{turn:1,step:100001})
 assert.equal(projectedExecutorState(hotCtx,hot),hotState,'unrelated events preserve the state reference')
 assert.equal(applied,afterMaterialize+1,'only the appended tail is advanced')
-const reopened=Session.create(hot.id,events,hot.header,hot.inheritedEventCount),reopenCtx=new Context()
+const reopenCtx=new Context()
+new PersistedSessionDataService(reopenCtx)
 const reopenRegistry=new SessionProjectionRegistry(reopenCtx)
 await registerExecutorIdentityProjection(reopenCtx)
-reopenRegistry.hydrate(reopened,JSON.parse(JSON.stringify(checkpoint)),events,0)
-reopened.snapshotEvents=()=>{throw Error('hydrated online consumer attempted a full history read')}
+const cachedRow={ver:projection.stateVersion,seq:checkpoint.meta.houdiniExecutorIdentity.seq,val:JSON.parse(JSON.stringify(checkpoint.states.houdiniExecutorIdentity))}
+reopenCtx.provide('sessionProjectionCache',{checkpointRowsForHeader:header=>header.id===hot.id?{houdiniExecutorIdentity:cachedRow}:undefined})
+const fromCache=reopenRegistry.getProjectionsFromCache(hot.header)
+assert.equal(fromCache?.values?.houdiniExecutorIdentity?.executorId,first,'zero-I/O cache restore decodes the persisted projection state')
+const reopened=createFixtureSession(hot.id,events,hot.header,reopenCtx.get('sessionData'))
 assert.deepEqual(projectedExecutionFacts(reopenCtx,reopened),projectedExecutionFacts(hotCtx,hot))
-const other=Session.create('other-selected-conversation')
+const other=createFixtureSession('other-selected-conversation',undefined,undefined,reopenCtx.get('sessionData'))
 await hotBinding.select(other,snapshot(second))
 assert.equal(projectedExecutorState(reopenCtx,other).identity,second)
 assert.equal(projectedExecutorState(reopenCtx,reopened).identity,first,'selected conversations keep separate DSH cells')
@@ -311,7 +319,7 @@ assert.deepEqual(toolState.execution.requestOrigins,{})
 assert.deepEqual(toolState.execution.jobOrigins,{})
 console.log('DSH projection: 50k complete HOM-shaped call/result pairs do not retain settled calls, results or request origins')
 
-const firstRead=Session.create('first-use-read-selection')
+const firstRead=createFixtureSession('first-use-read-selection')
 firstRead.append('tool/call',{callId:'first-inspect',name:'houdini_inspect'})
 await hotBinding.select(firstRead,snapshot(first))
 firstRead.append('tool/result',{message:{source:{callId:'first-inspect'}},meta:{canonical:{ok:true,execution:{
@@ -323,6 +331,7 @@ assert.equal(projectedExecutionFacts(hotCtx,firstRead).anchor?.callId,'first-ins
 // The domain publishes consumers only after acquiring its private handle, and
 // a removed owner leaves no cached reader behind in unrelated plugin scopes.
 const lifecycleCtx=new Context()
+new PersistedSessionDataService(lifecycleCtx)
 new SessionProjectionRegistry(lifecycleCtx)
 const projectionOwner={inject:['sessionProjections'],apply:registerExecutorIdentityProjection}
 let mount=lifecycleCtx.plugin(projectionOwner)
@@ -340,7 +349,7 @@ assert.equal(projectedExecutorState(lifecycleCtx,firstRead).identity,first)
 await lifecycleCtx.fiber.dispose()
 console.log('Projection owner: awaited publication, unload refusal and remount use the current domain reader')
 
-const lateSession=Session.create('late-producer-selection'),lateBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()));
+const lateSession=createFixtureSession('late-producer-selection'),lateBinding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()));
 const oldTarget=snapshot(first),newTarget=snapshot(second),lateRef=oldTarget.runtime_id+'.'+'9'.repeat(32);
 await lateBinding.select(lateSession,oldTarget);
 lateSession.append('tool/call',{callId:'late-submit',name:'houdini_job_submit',arguments:'{}'});

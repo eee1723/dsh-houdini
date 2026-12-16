@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import os from 'node:os'
 import {Context} from '@deepseek-ai/cordis'
+import {PersistedSessionDataService} from '@deepseek-ai/dsh-session-data-persisted'
 import {SessionProjectionRegistry} from '@deepseek-ai/dsh-session-projection'
 import {agentPresetProjectionDefinition} from '@deepseek-ai/dsh-agent-preset-registry'
 import {ExecutorController} from '../../lib/executor-controller.js'
@@ -9,7 +10,9 @@ import {ExecutorBinding} from '../../lib/executor-binding.js'
 import {foldExecutorBinding,registerExecutorIdentityProjection} from '../../lib/executor-identity-projection.js'
 import {fixtureSession} from './fixture-session.mjs'
 
-const ctx=new Context(),projections=new SessionProjectionRegistry(ctx)
+const ctx=new Context()
+new PersistedSessionDataService(ctx)
+const projections=new SessionProjectionRegistry(ctx)
 const presetHandle=await projections.register(agentPresetProjectionDefinition)
 ctx.provide('agentPresets',{presetForSession:session=>presetHandle.stateOf(session)})
 await registerExecutorIdentityProjection(ctx)

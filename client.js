@@ -624,13 +624,13 @@ window.__ModuleLoader__.load({
       };
     }
 
-    function createHoudiniDesktopUi(connection, uiSession, sessions, uiWorkspace) {
+    function createHoudiniDesktopUi(connection, uiSession, sessions, uiWorkspace, sessionStatus) {
       var state = { available: false, visible: true, records: {}, observedAt: 0 }, listeners = new Set(), notice = null, serial = 0;
       var refreshPresence = function () {}, dialog = null, disposed = false;
       var launchOwnership = createLaunchOwnership(connection);
       var nativeWindow = typeof window !== "undefined" && window.dshDesktop && typeof window.dshDesktop.deviceInfo === "function";
       var windowPin = createWindowPinUi(connection, function () { publish(Object.assign({}, state)); }, notify, { enabled: !!nativeWindow });
-      var nativeEmpty = new Map(), nativeSource = uiSession.sessionStatus || { getSnapshot: function () { return nativeEmpty; }, subscribe: function () { return function () {}; } };
+      var nativeEmpty = new Map(), nativeSource = sessionStatus || uiSession.sessionStatus || { getSnapshot: function () { return nativeEmpty; }, subscribe: function () { return function () {}; } };
       function subscribe(listener) { listeners.add(listener); return function () { listeners.delete(listener); }; }
       function snapshot() { return state; }
       function publish(next) { state = next; listeners.forEach(function (listener) { listener(); }); }
@@ -1787,8 +1787,8 @@ function recordedJobExecution(event) {
           });
         }); });
       });
-      if (typeof ctx.inject === "function") ctx.inject(["connection", "uiSession", "sessions", "uiWorkspace"], function (scope) {
-        var desktop = createHoudiniDesktopUi(scope.get("connection"), scope.get("uiSession"), scope.get("sessions"), scope.get("uiWorkspace"));
+      if (typeof ctx.inject === "function") ctx.inject(["connection", "uiSession", "uiSession.sessionStatus", "sessions", "uiWorkspace"], function (scope) {
+        var desktop = createHoudiniDesktopUi(scope.get("connection"), scope.get("uiSession"), scope.get("sessions"), scope.get("uiWorkspace"), scope.get("uiSession.sessionStatus"));
         scope.effect(function () { return desktop.dispose; });
         [["conversation.input.left", "houdini-initial-project", desktop.Blank],
           ["conversation.input.left", "houdini-initial-window-pin", desktop.BlankPin],

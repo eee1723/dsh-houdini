@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {execFileSync} from 'node:child_process';
-import {Session, SESSION_FORMAT_VERSION} from '@deepseek-ai/dsh-session';
+import {SESSION_FORMAT_VERSION} from '@deepseek-ai/dsh-session';
+import {createFixtureSession} from './fixture-session.mjs';
 import {createSystemMessage,createUserMessage,createAssistantMessage,createToolResultMessage} from '@deepseek-ai/dsh-llm';
 import {loadSessionEvents} from '../trace-session-lib.mjs';
 
@@ -85,7 +86,7 @@ try {
 
   // The current native format must pass through discovery, decompression,
   // surface reconstruction, result normalization, context extraction and HTML.
-  const current = Session.create('current-trace-fixture');
+  const current = createFixtureSession('current-trace-fixture');
   current.append('system/message',{turn:1,step:1,message:createSystemMessage('Houdini fixture.','fixture')},{surfaceOp:'append'});
   current.append('user/message',createUserMessage({source:{kind:'user'},
     content:[{type:'text',text:'Inspect the current scene.'}]}),{surfaceOp:'append'});

@@ -1,13 +1,12 @@
 import {foldExecutorBinding} from '../../lib/executor-identity-projection.js'
-import {fixtureProjectionContext,fixturePtcValue} from './fixture-session.mjs'
+import {createFixtureSession,fixtureProjectionContext,fixturePtcValue} from './fixture-session.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {Context} from '@deepseek-ai/cordis'
 import {SystemPrompt} from '@deepseek-ai/dsh-system-prompt'
-import ToolsService from '@deepseek-ai/dsh-tools'
-import {NativeToolExecutor} from '@deepseek-ai/dsh-tool-executor-native'
-import {PtcExecutor} from '@deepseek-ai/dsh-tool-executor-ptc'
-import {Session} from '@deepseek-ai/dsh-session'
+import ToolsService, {RUN_CODE_NAME} from '@deepseek-ai/dsh-tools'
+import {NativeToolRegistry} from '@deepseek-ai/dsh-tool-registry-native'
+import {PtcToolRegistry} from '@deepseek-ai/dsh-tool-registry-ptc'
 import {createToolResultMessage} from '@deepseek-ai/dsh-llm'
 import {validateStoredEvents} from '@deepseek-ai/dsh-session-persistence'
 import {registerHoudiniTools} from '../../lib/tools.js'
@@ -25,15 +24,15 @@ const outcomeFixtures=process.env.DSH_OUTCOME_FIXTURE
   ? JSON.parse(fs.readFileSync(process.env.DSH_OUTCOME_FIXTURE,'utf8')) : null
 new SystemPrompt(ctx,{})
 const tools=new ToolsService(ctx,{})
-const nativeExecutor=new NativeToolExecutor(ctx),ptcExecutor=new PtcExecutor(ctx)
+const nativeRegistry=new NativeToolRegistry(),ptcRegistry=new PtcToolRegistry(ctx,{name:RUN_CODE_NAME})
 let releaseExecutor
 const execute=async({callId,name,arguments:args,agent,signal})=>{
-  releaseExecutor?.();releaseExecutor=tools.setExecutor(name==='run_code'?ptcExecutor:nativeExecutor)
+  releaseExecutor?.();releaseExecutor=name==='run_code'?ptcRegistry.mountRoot():tools.setRoot(nativeRegistry)
   const batch=await tools.execute({calls:[{type:'tool-call',id:callId,name,arguments:JSON.stringify(args)}],agent,signal})
   return {...batch.results[0].result,additionalContexts:batch.additionalContexts}
 }
 installHoudiniExecutionLog(ctx)
-const session=Session.create('dsh02-api'),agent={id:session.id,session,ctx,model:{current:()=>({provider:'fixture',model:'image'})}}
+const session=createFixtureSession('dsh03-api'),agent={id:session.id,session,ctx,model:{current:()=>({provider:'fixture',model:'image'})}}
 ctx.provide('jobs',{start(spec){spec.run({id:'houdini-live-unit',updateProgress(){}});return 'houdini-live-unit'}})
 const fixtureExecutor=outcomeFixtures?.caught_read?.execution?.executor_id??'d'.repeat(32)
 await new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents())).ensure(session,fixtureExecutor)
@@ -116,7 +115,7 @@ assert.deepEqual(executionResult(historical).value,ptcBindingValue,'already stor
 historical.data.meta={canonical:{...ptcBindingValue,result:{authoritative:'metadata'}}}
 assert.equal(executionResult(historical).value.result.authoritative,'metadata','native metadata wins over obsolete display/log copies')
 const persisted=validateStoredEvents(session.header,JSON.parse(JSON.stringify(session.snapshotEvents())))
-const restored=Session.create(session.id,persisted,session.header)
+const restored=createFixtureSession(session.id,persisted,session.header)
 assert.deepEqual(executionHistory(restored.snapshotEvents()).rows.map(row=>row.value.result.box),[1,2])
 const submit=await execute({callId:'job-submit',name:'houdini_job_submit',arguments:{code:'pass'},agent,signal})
 assert.equal(submit.isError,false)
@@ -163,7 +162,7 @@ assert(captureRows.every(row=>row.value.requestReceipt.status==='done'&&row.valu
 assert(captureRows.every(row=>row.value.evidence[0].operation==='ui_capture'&&row.value.outcome.checks.unverified===0),
   'semantic status remains in UI observation facts, not a fabricated Python check')
 const captureStored=validateStoredEvents(session.header,JSON.parse(JSON.stringify(session.snapshotEvents())))
-assert.deepEqual(executionHistory(Session.create(session.id,captureStored,session.header).snapshotEvents()).rows.filter(row=>row.tool==='houdini_ui_screenshot').map(row=>row.value),captureRows.map(row=>row.value))
+assert.deepEqual(executionHistory(createFixtureSession(session.id,captureStored,session.header).snapshotEvents()).rows.filter(row=>row.tool==='houdini_ui_screenshot').map(row=>row.value),captureRows.map(row=>row.value))
 assert.equal(projectExecutionNotice(session.snapshotEvents()),null)
 console.log('UI captures: real native/PTC registry, image attachments, durable exact facts and one request each passed')
 // Optional exact receipts from the isolated HOM caught-failure regression:
@@ -199,7 +198,7 @@ const spillCtx=await fixtureProjectionContext(new Context())
 spillCtx.provide('workingDirectory',{ensure:async()=>process.cwd()})
 new SystemPrompt(spillCtx,{})
 const spillRuntime=new ToolsService(spillCtx)
-spillRuntime.setExecutor(new PtcExecutor(spillCtx))
+new PtcToolRegistry(spillCtx,{name:RUN_CODE_NAME}).mountRoot()
 const spillCopies=[]
 const nativeOriginals=new Map()
 spillCtx.provide('spillStore',{async saveText(input){
@@ -210,7 +209,7 @@ spillCtx.provide('spillStore',{async saveText(input){
 }})
 applySpillPolicy(spillCtx,{maxInlineTokens:1000})
 installHoudiniExecutionLog(spillCtx)
-const spillSession=Session.create('dsh02-spill-audit')
+const spillSession=createFixtureSession('dsh03-spill-audit')
 const spillAgent={id:spillSession.id,session:spillSession,ctx:spillCtx,model:{current:()=>({provider:'fixture',model:'text'})}}
 const largeReceipt={ok:false,stdout:'large process log '.repeat(12000),stderr:'',error:'FINAL_WRITE_FAILED',
   result:{kind:'houdini/node-delivery-v1',nodes:[]},outcome:{batch:'failed',operations:{failed:1}},
@@ -248,5 +247,5 @@ assert.deepEqual(durableValue.outcome,largeReceipt.outcome)
 assert(Buffer.byteLength(JSON.stringify(durableValue))<16000,'canonical facts remain bounded independently of formatted output spill')
 assert(durable.data.content.some(block=>block.text?.includes('Full formatted result stored at:')),'the durable display copy actually spills')
 const spillStored=validateStoredEvents(spillSession.header,JSON.parse(JSON.stringify(spillSession.snapshotEvents())))
-assert.deepEqual(executionHistory(Session.create(spillSession.id,spillStored,spillSession.header).snapshotEvents()).rows[0].value,durableValue)
-console.log('DSH 0.2 API: native/nested dispatch, durable replay, bounded canonical facts and exact native original with real display spill, one execution each passed')
+assert.deepEqual(executionHistory(createFixtureSession(spillSession.id,spillStored,spillSession.header).snapshotEvents()).rows[0].value,durableValue)
+console.log('DSH 0.3 API: native/nested dispatch, durable replay, bounded canonical facts and exact native original with real display spill, one execution each passed')

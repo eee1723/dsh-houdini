@@ -10,6 +10,7 @@ import {writeBridgeCredential} from './fixture-bridge.mjs'
 import {once} from 'node:events'
 import {fileURLToPath} from 'node:url'
 import {Context} from '@deepseek-ai/cordis'
+import {PersistedSessionDataService} from '@deepseek-ai/dsh-session-data-persisted'
 import {SessionProjectionRegistry} from '@deepseek-ai/dsh-session-projection'
 import {agentPresetProjectionDefinition} from '@deepseek-ai/dsh-agent-preset-registry'
 import {remoteMethods} from '@deepseek-ai/dsh-typert-protocol'
@@ -91,7 +92,9 @@ try {
   const router=new ExecutorRouter(new ExecutorDirectory(directory,installation),1000,new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents())),identityOf,
     id=>!agents.find(agent=>agent.id===id)||agents.find(agent=>agent.id===id).status==='idle',async()=>durable,
     async(_task,candidates)=>{questions++;return candidates.find(record=>record.executor_id===answer)?.executor_id})
-  const ctx=new Context(),projections=new SessionProjectionRegistry(ctx)
+  const ctx=new Context()
+  new PersistedSessionDataService(ctx)
+  const projections=new SessionProjectionRegistry(ctx)
   const presetHandle=await projections.register(agentPresetProjectionDefinition)
   ctx.provide('agentPresets',{presetForSession:session=>presetHandle.stateOf(session)})
   await registerExecutorIdentityProjection(ctx)

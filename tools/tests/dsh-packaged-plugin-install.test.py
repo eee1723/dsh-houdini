@@ -222,7 +222,7 @@ export function apply(ctx) {
       for(const id of ['houdini','standard']){
         const lease=await ctx.agentPresets.acquireScope(id);
         try{
-          modes[id]=ctx.tools.schemas(lease.key).map(row=>row.name)
+          modes[id]=ctx.tools.getAll(lease.key).map(row=>row.name)
           if(id==='houdini'&&process.env.DSH_PACKAGED_HELP_HFS){
             const tool=ctx.tools.get('houdini_resource',lease.key);
             for(const hfs of JSON.parse(process.env.DSH_PACKAGED_HELP_HFS)){

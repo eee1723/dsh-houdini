@@ -7,7 +7,7 @@ import {randomUUID,randomBytes} from 'node:crypto'
 import {writeBridgeCredential} from './fixture-bridge.mjs'
 import {LlmAdapter,createUserMessage,createToolResultMessage} from '@deepseek-ai/dsh-llm'
 import {EXPECTED_EXECUTION_CONTRACT_VERSION as version,EXPECTED_VERB_CATALOG_HASH as hash} from '../../lib/generated-verb-contract.js'
-import {NativeToolExecutor} from '@deepseek-ai/dsh-tool-executor-native'
+import {NativeToolRegistry} from '@deepseek-ai/dsh-tool-registry-native'
 
 export const inject=['loader','workspaceRegistry','sessionController','sessions','agents','houdiniTargets','tools','llm']
 const id=()=>randomUUID().replaceAll('-',''),tick=()=>new Promise(resolve=>setTimeout(resolve,10))
@@ -55,14 +55,14 @@ export function apply(ctx) {
     }
   }
   ctx.llm.registerAdapter(['menu-busy'],new BusyAdapter())
-  let restorePresentation
+  const restorePresentations=[]
   async function executeWriter(agent){
     const turn=agent.session.snapshotEvents().filter(event=>event.type==='turn/start').length+1,callId='writer-'+id()
     agent.session.append('turn/start',{turn})
     agent.session.append('user/message',createUserMessage({source:{kind:'user'},content:[{type:'text',text:'Execute the owned controlled Bridge writer fixture.'}]}),{surfaceOp:'append'})
     const arguments_={code:'__result__ = {"menu_writer_fixture": True}'}
     agent.session.append('tool/call',{turn,step:1,callId,name:'houdini_exec',arguments:JSON.stringify(arguments_)})
-    restorePresentation=agent.ctx.tools.setExecutor(new NativeToolExecutor(agent.ctx))
+    restorePresentations.push(agent.ctx.tools.setRoot(new NativeToolRegistry()))
     const batch=await ctx.tools.execute({agent,calls:[{type:'tool-call',id:callId,name:'houdini_exec',arguments:JSON.stringify(arguments_)}],signal:AbortSignal.timeout(15000)})
     const result=batch.results[0].result
     assert.equal(result.isError,false,JSON.stringify(result));assert.equal(result.value.ok,true,JSON.stringify(result))
@@ -137,6 +137,6 @@ export function apply(ctx) {
         assert.equal(report.ungroupedMembershipsAfterBrowser,0);report.browserConfirmed=true;write(report)
       }catch(error){write({ok:false,error:String(error.stack||error)})}
     },50)
-    return()=>{stopped=true;clearInterval(timer);releaseBusy();restorePresentation?.();server.close()}
+    return()=>{stopped=true;clearInterval(timer);releaseBusy();for(const dispose of restorePresentations)dispose();server.close()}
   })
 }

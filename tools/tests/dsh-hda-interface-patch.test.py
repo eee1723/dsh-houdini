@@ -37,6 +37,8 @@ __result__ = hda_create(n, 'dsh_fixture::interface::1.0', hda_file={str(library)
     spec = [{'type': 'folder', 'name': 'controls', 'label': 'Controls', 'parms': [
         {'type': 'float', 'name': 'amount', 'default': 2.0},
         {'type': 'int', 'name': 'count', 'default': 3},
+        {'type': 'menu', 'name': 'variant', 'default': 0,
+         'menu': {'items': ['near', 'far'], 'labels': ['Near', 'Far']}},
         {'type': 'string', 'name': 'resource', 'default': 'relative'},
     ]}]
     run(f'hda_set_interface({target!r}, {spec!r}, keep_std=False)')
@@ -54,6 +56,7 @@ __result__ = hda_create(n, 'dsh_fixture::interface::1.0', hda_file={str(library)
     assert info['parameter_states'] == before_states[0]
     revision = info['interface_sha256']
     edits = [{'op': 'update', 'name': 'amount', 'fields': {'label': 'Magnitude', 'default': 5.0, 'help': 'Unit distance'}},
+             {'op': 'update', 'name': 'variant', 'fields': {'default': 1}},
              {'op': 'add', 'folder': 'controls', 'spec': {'type': 'toggle', 'name': 'enabled', 'default': True}}]
     call = f'hda_set_interface({target!r}, edits={edits!r}, expected_sha256={revision!r}'
     preview = run('__result__=' + call + ', dry_run=True)')
@@ -71,6 +74,8 @@ __result__ = hda_create(n, 'dsh_fixture::interface::1.0', hda_file={str(library)
         assert node.parm('amount').parmTemplate().defaultValue() == (5.0,)
     third = run("__result__=tab_create('/obj', 'dsh_fixture::interface::1.0', name='new_defaults').path()")
     assert hou.node(third).evalParm('amount') == 5.0
+    assert hou.node(third).evalParm('variant') == 1 and n.evalParm('variant') == n2.evalParm('variant') == 0
+    assert hou.node(third).parm('variant').menuItems() == ('near', 'far')
     # Entire batch rejected, with byte-for-byte library/state preservation.
     snapshot = library.read_bytes()
     bad = b.run_code(call + ')', owner_session='tool-author')
@@ -85,6 +90,7 @@ __result__ = hda_create(n, 'dsh_fixture::interface::1.0', hda_file={str(library)
               {'op': 'update', 'name': 'missing', 'fields': {'label': 'x'}}], 'missing template'),
             ([{'op': 'update', 'name': 'amount', 'fields': {'name': 'renamed'}}], 'supported fields'),
             ([{'op': 'update', 'name': 'amount', 'fields': {'default': float('nan')}}], 'invalid literal'),
+            ([{'op': 'update', 'name': 'variant', 'fields': {'default': 2}}], 'item index'),
             ([{'op': 'update', 'name': 'count', 'fields': {'min': 1.5}}], 'must be an integer'),
             ([{'op': 'add', 'spec': {'type': 'float', 'name': 'amount'}}], '重复'),
             ([{'op': 'add', 'spec': {'type': 'float', 'name': 'x', 'typo': 1}}], 'unknown fields'),

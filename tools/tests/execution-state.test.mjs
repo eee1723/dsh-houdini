@@ -2,9 +2,8 @@ import {foldExecutorBinding} from '../../lib/executor-identity-projection.js'
 import assert from 'node:assert/strict'
 import {projectExecutionState,projectExecutionNotice,executionNoticeFromFacts} from '../../lib/execution-state.js'
 import {executionHistory} from '../../lib/execution-history.js'
-import {Session} from '@deepseek-ai/dsh-session'
 import {ExecutorBinding} from '../../lib/executor-binding.js'
-import {fixtureProjectionContext} from './fixture-session.mjs'
+import {createFixtureSession,fixtureProjectionContext} from './fixture-session.mjs'
 import {projectedExecutionFacts} from '../../lib/executor-identity-projection.js'
 const liveCtx=await fixtureProjectionContext()
 function assertLiveEquivalent(session) {
@@ -129,7 +128,7 @@ for (const nested of [false,true]) {
 console.log('Job recovery preserves admission expiry, uncollected results and terminal unavailable outcomes')
 
 // A late lookup of a historical runtime is never current-scene state.
-const selectedSession=Session.create('history-after-selection'),binding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
+const selectedSession=createFixtureSession('history-after-selection'),binding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
 const targetA={executor_id:'a'.repeat(32),runtime_id:'b'.repeat(32),scene_epoch:'c'.repeat(32),scene_id:'d'.repeat(32),
   registration_id:'e'.repeat(32),hip_path:'C:/project/a.hip',hip_is_new:false}
 const targetB={...targetA,executor_id:'f'.repeat(32),runtime_id:'1'.repeat(32),scene_epoch:'2'.repeat(32),scene_id:'3'.repeat(32),hip_path:'C:/project/b.hip'}
@@ -167,7 +166,7 @@ console.log('execution scope: historical native/nested results and jobs do not c
 // Python RequestRegistry.status returns runtime/owner/ref, without repeating
 // the admitted epoch. Match the original receipt even after same-process load.
 for(const nested of [false,true])for(const change of ['reload','other','clear'])for(const status of ['unknown','running','done','result_expired']) {
-  const session=Session.create(`old-request-${nested}-${change}-${status}`),selection=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
+  const session=createFixtureSession(`old-request-${nested}-${change}-${status}`),selection=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
   const add=(id,name,value)=>{
     if(nested) {
       session.append('tool/ptc-dispatch-start',{subCallId:id,name})
@@ -202,7 +201,7 @@ for(const nested of [false,true])for(const change of ['reload','other','clear'])
 console.log('request scope: original native/nested receipt epochs survive sparse status reads after reload, target change and clear')
 
 for(const nested of [false,true])for(const status of ['unknown','running','not_executed','done','result_expired']) {
-  const session=Session.create(`lost-original-${nested}-${status}`),selection=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
+  const session=createFixtureSession(`lost-original-${nested}-${status}`),selection=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
   const call=(id,name)=>session.append(nested?'tool/ptc-dispatch-start':'tool/call',nested?{subCallId:id,name}:{callId:id,name})
   const result=(id,name,value)=>nested
     ?session.append('tool/ptc-dispatch',{subCallId:id,name,content:[{type:'text',text:JSON.stringify({
@@ -237,7 +236,7 @@ for(const nested of [false,true])for(const status of ['unknown','running','not_e
 console.log('request scope: sparse receipts resolve current lost results without adopting old or unattributed requests')
 
 for(const nested of [false,true])for(const [control,status] of [['houdini_job_status','running'],['houdini_job_cancel','cancelled']]) {
-  const session=Session.create(`lost-job-${nested}-${control}`),selection=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
+  const session=createFixtureSession(`lost-job-${nested}-${control}`),selection=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
   const call=(id,name)=>session.append(nested?'tool/ptc-dispatch-start':'tool/call',nested?{subCallId:id,name}:{callId:id,name})
   const result=(id,name,value)=>nested
     ?session.append('tool/ptc-dispatch',{subCallId:id,name,content:[{type:'text',text:JSON.stringify({

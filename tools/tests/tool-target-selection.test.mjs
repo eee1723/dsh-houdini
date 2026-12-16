@@ -7,7 +7,7 @@ import {EXPECTED_EXECUTION_CONTRACT_VERSION as version,EXPECTED_VERB_CATALOG_HAS
 import {Context} from '@deepseek-ai/cordis'
 import {SystemPrompt} from '@deepseek-ai/dsh-system-prompt'
 import {ToolsService} from '@deepseek-ai/dsh-tools'
-import {NativeToolExecutor} from '@deepseek-ai/dsh-tool-executor-native'
+import {NativeToolRegistry} from '@deepseek-ai/dsh-tool-registry-native'
 import {createToolResultMessage} from '@deepseek-ai/dsh-llm'
 import {fixtureProjectionContext,fixtureSession} from './fixture-session.mjs'
 import {recordedExecutionOrigin} from '../../lib/execution-history.js'
@@ -97,7 +97,7 @@ try {
   const toolsContext=await fixtureProjectionContext(new Context()),observers=[]
   new SystemPrompt(toolsContext,{})
   const tools=new ToolsService(toolsContext)
-  tools.setExecutor(new NativeToolExecutor(toolsContext))
+  tools.setRoot(new NativeToolRegistry())
   toolsContext.provide('houdiniRecovery',{beforeWrite:async agent=>restored.push(agent.id)})
   toolsContext.provide('jobs',{start(spec){const id='houdini-live-fixture';const hooks=spec.run({id,updateProgress(){},append(){}});observers.push(hooks.done);return id}})
   registerHoudiniTools(toolsContext,{resolve:async(_exec,options)=>{access.push(options.write);return fake}})

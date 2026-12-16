@@ -1,6 +1,7 @@
 /** Public tool registration and argument dispatch. HOM stays in the Bridge. */
 import type { Context } from '@deepseek-ai/cordis'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { VERB_CATALOG_SUMMARY } from './generated-verb-contract.js'
 import { readResource,recoverRequest } from './tool-query.js'
 import { visualCapability } from './image-output.js'
 import { HOUDINI_TOOLS } from './tool-catalog.js'
@@ -36,8 +37,25 @@ const EXECUTION_PARAMS = {
   allow_raw: ALLOW_RAW_PARAM,
 } as const
 
+/**
+ * Stable tool contract only. Persona and domain-specific recipes belong to
+ * presets and bundled skills; the catalog summary is generated from the
+ * tool-design source of truth so this section cannot silently list stale verbs.
+ */
+const HOUDINI_GUIDANCE = [
+  'Operate on the explicitly selected scene. Use houdini_inspect queries for observations and houdini_exec for edits and checks. Live Houdini uses one main-thread queue and one active author. Other authors can use houdini_isolated with declared inputs. Reinspect the target after switching. Foreign edits require a user-identified target and change.',
+  '',
+  'Use known verbs directly. Discover unfamiliar signatures with verb_help(name) and available node types with node_info(parent, type_name). Batch related changes and name the output to check. Raw hou is for reads and low-level operations without a matching verb. For task scripts use the script directory returned by scene_info().project_layout when available, pass its actual path to collaborators, and execute through the script argument.',
+  '',
+  `Current catalog: ${VERB_CATALOG_SUMMARY}`,
+  '',
+  'Use houdini_job_submit for long live operations. DSH job_output observes the native job. job_kill requests cancellation and suppresses its automatic completion notice. Use job_output(wait=true) to collect the actual outcome. After a timeout, retrieve the original Bridge receipt with houdini_request before deciding whether any work remains. Queued or running operations may still execute. Undo covers only the stated scene effects.',
+  '',
+  'Use render_view on the explicit output SOP for an offscreen model preview. Use houdini_ui_list and houdini_ui_screenshot for questions about the existing visible interface. houdini_capabilities reports the image channel. Retrieve original live images with houdini_request and archived results or installed SideFX help with houdini_resource.',
+].join('\n')
+
 /** One public tool per execution, observation, recovery or resource responsibility. */
-export function registerHoudiniTools(ctx: Context, connection: HoudiniConnection): void {
+export function registerHoudiniTools(ctx: Context, connection: HoudiniConnection): { inspectTool: ToolDefinition } {
   const runtime = new HoudiniToolRuntime(ctx, connection)
   const liveJobs = new LiveJobs(ctx,runtime)
   ctx.tools.register(defineTool({
@@ -61,8 +79,9 @@ export function registerHoudiniTools(ctx: Context, connection: HoudiniConnection
 
   const readOutput={schema:execOutputSchema,render:(args:any,value:any)=>renderExec(value,args.presentation==='compact'&&value.details?.stored===true?MAX_MODEL_TEXT_BYTES:undefined),
     presentationMeta:(_args:unknown,value:any)=>execPresentationMeta(value)}
-  ctx.tools.register(defineTool({
+  const inspectTool = defineTool({
     name:'houdini_inspect',description:HOUDINI_TOOLS.houdini_inspect.purpose+' Prefer data-only queries for common observations. Use either queries or code. Python is for observation only; known writes are refused and arbitrary effects are not verified. Use exec for edits and control experiments.',
+    guidance:{section:'dsh-houdini:guidance',order:'TOOL_READ',text:HOUDINI_GUIDANCE},
     parameters:{
       queries:{type:'array',description:'1..16 data-only observations in order. Each row is independent; any read-only verb (query-capable with no scene effect) is accepted, e.g. scene_info, node_info, read_parms, node_provenance, graph, parameter_ui, geo_piece_stats, visible_objects, tool_catalog, usd_prim_info, verb_help, or selection.',
         items:{type:'object',additionalProperties:false,properties:{
@@ -85,7 +104,8 @@ export function registerHoudiniTools(ctx: Context, connection: HoudiniConnection
         :await bridge.exec(args.code!,owner,exec.signal,undefined,true)
       return runtime.result(result,exec,bridge,true)
     },
-  }))
+  })
+  ctx.tools.register(inspectTool)
   ctx.tools.register(defineTool({
     name:'houdini_request',description:HOUDINI_TOOLS.houdini_request.purpose+' Receipt recovery reads the original execution; never resubmits code. Missing receipts mean unknown, not proof of no execution.',
     parameters:{request_ref:{type:'string',required:true,description:'Original request_ref, or index for current-session recent references.'}},output:readOutput,
@@ -182,4 +202,5 @@ export function registerHoudiniTools(ctx: Context, connection: HoudiniConnection
     },
   }))
 
+  return { inspectTool }
 }

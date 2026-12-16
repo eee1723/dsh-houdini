@@ -1,18 +1,22 @@
-import {fixtureProjectionContext} from './fixture-session.mjs'
+import {createFixtureSession,fixtureProjectionContext} from './fixture-session.mjs'
 import {projectedExecutorState} from '../../lib/executor-identity-projection.js'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {installSceneContext} from '../../lib/context.js'
+import {registerHoudiniTools} from '../../lib/tools.js'
 import {SceneContextProvider} from '../../lib/scene-context.js'
-import {Session,SessionStore} from '@deepseek-ai/dsh-session'
+import {SessionStore} from '@deepseek-ai/dsh-session-store'
 import {Context} from '@deepseek-ai/cordis'
+import {createScope} from '@deepseek-ai/dsh-scope'
 import {SystemPrompt} from '@deepseek-ai/dsh-system-prompt'
 import {AgentRegistry} from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import ToolsService from '@deepseek-ai/dsh-tools'
-import {NativeToolExecutor} from '@deepseek-ai/dsh-tool-executor-native'
+import ToolsService, {defineTool, RUN_CODE_NAME} from '@deepseek-ai/dsh-tools'
+import {ToolStep} from '@deepseek-ai/dsh-tools/pipeline'
+import {NativeToolRegistry} from '@deepseek-ai/dsh-tool-registry-native'
+import {PtcToolRegistry} from '@deepseek-ai/dsh-tool-registry-ptc'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 const SCENE='dsh-houdini:scene-context',STATE='dsh-houdini:execution-state'
 const user=(id,text)=>({id,role:'user',source:{kind:'user'},content:[{type:'text',text}]})
@@ -24,16 +28,17 @@ const selectedEditorItems=[{type:'sticky_note',parent:'/obj/example',name:'READ_
 const bridge={async sceneContext(){calls++;return {ok:true,result:{frame,observed_at:observedAt,hip_path:'{{scene}}.hip',
   selection:[{path:'/obj/selected'}],selected_editor_items:selectedEditorItems}}}}
 const hooks={},registered=[]
-const projectionCtx=await fixtureProjectionContext({tools:{get:(_name,_scope,toolSet)=>toolSet?.enabled===false?undefined:({name:'houdini_inspect'})},systemPrompt:{context:c=>registered.push(c)},on:(n,f)=>hooks[n]=f})
+const projectionCtx=await fixtureProjectionContext({tools:{get:(name)=>name==='houdini_inspect'?({name:'houdini_inspect'}):undefined},systemPrompt:{context:c=>registered.push(c)},on:(n,f)=>hooks[n]=f})
 installSceneContext(projectionCtx,bridge)
-const session=Session.create('scene-native-context'),agent={session,model:{current:()=>undefined}}
-const promptContext=new Context()
+const session=createFixtureSession('scene-native-context'),agent={session,model:{current:()=>undefined}}
+const promptContext=await fixtureProjectionContext(new Context())
 new SystemPrompt(promptContext,{})
 for(const section of registered)promptContext.systemPrompt.context(section)
-async function assemble(message,contexts=registered.map(c=>({name:c.name,text:c.text({agent})})),tools=[{name:'houdini_inspect'}],toolSet) {
+async function assemble(message,contexts=registered.map(c=>({name:c.name,text:c.text({agent})})),tools=[{name:'houdini_inspect'}],toolStep) {
   if (message) {hooks['agent/inbox/inserted']({agent,message});hooks['agent/inbox/claimed']({agent,message})}
-  const assembly={contexts,tools,variables:{}}
-  await hooks['system-prompt/assemble'](assembly,{scope:agent,agent,toolSet},async()=>assembly)
+  const step=toolStep??(tools?{agent,declarations:tools,declares:d=>tools.includes(d)}:undefined)
+  const assembly={sections:[],contexts,tools,variables:{}}
+  await hooks['system-prompt/assemble'](assembly,{scope:agent,agent,toolStep:step},async()=>assembly)
   return promptContext.systemPrompt.refreshContext(assembly,{scope:{},agent}).contexts.filter(c=>c.text)
 }
 assert.equal((await assemble(user('greeting','你好'))).filter(section=>section.name===SCENE).length,1)
@@ -48,7 +53,7 @@ assert.equal((await assemble())[0].text,first[0].text)
 assert.equal(calls,2,'one observation is tied to one received user message')
 assert.equal((await assemble(undefined,undefined,[{name:'run_code'}]))[0].text,first[0].text,
   'PTC presentation retains the same registered Houdini context at request admission')
-assert.deepEqual(await assemble(undefined,undefined,[],{enabled:false}),[],
+assert.deepEqual(await assemble(undefined,undefined,[],{agent,declarations:[],declares:()=>false}),[],
   'a step without admitted Houdini tools cannot retain the previous scene context')
 assert.equal((await assemble())[0].text,first[0].text,'an admitted later step can recover its same observation')
 assert.equal(hooks['agent/pre-step'],undefined,'DSH owns context acceptance, compression and persistence')
@@ -108,7 +113,7 @@ assert.equal(data(replaced.find(c=>c.name===SCENE)).observation.result.frame,40,
 // A newly claimed user message still receives its own complete observation;
 // deduplication only applies after that exact full text is persisted, and a
 // not-yet-persisted observation repeats in full on every assembly.
-const freshAgent={session:Session.create('scene-fresh-observation')}
+const freshAgent={session:createFixtureSession('scene-fresh-observation')}
 const fresh=new SceneContextProvider(bridge,()=>({}))
 const freshMessage=user('fresh-request','新请求的现场')
 fresh.receive(freshAgent,freshMessage);fresh.claim(freshAgent,freshMessage)
@@ -122,7 +127,7 @@ console.log('scene context: message-time observation, resume, native DSH context
 // messages arrive and their captures complete first. Discarding one pending
 // message must not change the current observation or the other queued inputs.
 const completions=[]
-const queueAgent={session:Session.create('scene-observation-queue')}
+const queueAgent={session:createFixtureSession('scene-observation-queue')}
 const queued=new SceneContextProvider({sceneContext(){
   return new Promise(resolve=>completions.push(resolve))
 }},()=>({}))
@@ -161,14 +166,14 @@ assert.equal(await queued.observe(queueAgent),newest,
 // notifications. Only scene observation and model work are substituted: every
 // consumed message goes through a real Agent turn and native claim lifecycle.
 const inboxContext=new Context()
-new SessionStore(inboxContext)
 await fixtureProjectionContext(inboxContext)
+new SessionStore(inboxContext)
 await inboxContext.plugin(SystemPrompt,{}).await()
 const inboxTools=new ToolsService(inboxContext,{})
-inboxTools.setExecutor(new NativeToolExecutor(inboxContext))
+inboxTools.setRoot(new NativeToolRegistry())
 inboxContext.provide('llm',{})
 await inboxContext.plugin(AgentRegistry).await()
-await inboxContext.plugin(AgentLoop,{agents:[]}).await()
+await inboxContext.plugin(AgentLoop,{}).await()
 let arrival=0,lastObserved
 const liveProvider=new SceneContextProvider({async sceneContext(){
   return {ok:true,result:{frame:++arrival}}
@@ -236,7 +241,7 @@ try {
   // old Host ended. Exercise the actual JSONL read and Agent.resume contract.
   coldStorage=inboxContext.plugin(JsonlSessionPersistence,{root:coldRoot,compression:'none'})
   await coldStorage.await()
-  const cold=Session.create('scene-cold-pending')
+  const cold=createFixtureSession('scene-cold-pending')
   cold.append('user/message',user('selected','earlier already observed message'),{surfaceOp:'append'})
   cold.append('user/message',{id:'cold-original-observation',role:'user',content:[{type:'text',text:first[0].text}],
     source:{kind:'runtime-context',form:'snapshot',sections:first}},{surfaceOp:'append'})
@@ -265,4 +270,57 @@ try {
   await inboxContext.fiber.dispose()
   fs.rmSync(coldRoot,{recursive:true,force:true})
 }
-console.log('scene context: native Inbox replacement/clear, 1000 consumed turns and cold pending resume keep bounded, message-exact observations')
+
+// Exercise real DSH 0.3 Native & PTC root registries, tools.restrict(),
+// shadowed houdini_inspect, and two-session isolation on installSceneContext.
+const registryCtx=await fixtureProjectionContext(new Context())
+await registryCtx.plugin(SystemPrompt,{}).await()
+const registryTools=new ToolsService(registryCtx,{})
+registryCtx.provide('ptcRuntime',{language:'typescript',programFormat:'function-body',retainsState:false,resolve:r=>r,async run(){return {output:[]}}})
+let registryCalls=0
+const registryBridge={async sceneContext(){registryCalls++;return {ok:true,result:{frame:100+registryCalls,hip_path:'E:/fixture/real.hip',selection:[]}}}}
+const {inspectTool}=registerHoudiniTools(registryCtx,{resolve:async()=>registryBridge})
+installSceneContext(registryCtx,registryBridge,inspectTool)
+const agentA={session:createFixtureSession('real-native-a')},agentB={session:createFixtureSession('real-restricted-b')}
+const scopeA=createScope(registryCtx,agentA),scopeB=createScope(registryCtx,agentB)
+const userA=user('real-u-a','check scene A'),userB=user('real-u-b','check scene B')
+registryCtx.emit('agent/inbox/inserted',{agent:agentA,message:userA});registryCtx.emit('agent/inbox/claimed',{agent:agentA,message:userA})
+registryCtx.emit('agent/inbox/inserted',{agent:agentB,message:userB});registryCtx.emit('agent/inbox/claimed',{agent:agentB,message:userB})
+try {
+  // 1. Native root: agentA gets guidance + scene context; restricted agentB drops both.
+  const disposeNative=registryTools.setRoot(new NativeToolRegistry())
+  const disposeRestrict=scopeB.ctx.tools.restrict({deny:['houdini_inspect']})
+  const stepA=ToolStep.capture(registryTools,agentA),stepB=ToolStep.capture(registryTools,agentB)
+  const asmA=await registryCtx.systemPrompt.assemble({scope:agentA,agent:agentA,toolStep:stepA})
+  const asmB=await registryCtx.systemPrompt.assemble({scope:agentB,agent:agentB,toolStep:stepB})
+  assert.ok(asmA.sections.some(s=>s.name==='dsh-houdini:guidance'&&s.text.length>0),'native admitted agent gets guidance')
+  assert.ok(asmA.contexts.some(c=>c.name===SCENE&&c.text.includes('real.hip')),'native admitted agent gets scene context')
+  assert.ok(!asmB.sections.some(s=>s.name==='dsh-houdini:guidance'&&s.text.length>0),'restricted agent hides guidance')
+  assert.ok(!asmB.contexts.some(c=>c.name===SCENE&&c.text.length>0),'restricted agent drops scene context')
+  disposeRestrict()
+  // Shadowed houdini_inspect in scopeB must also hide our guidance and scene context.
+  const disposeShadow=scopeB.ctx.tools.register(defineTool({name:'houdini_inspect',description:'Other tool',parameters:{},
+    output:{schema:{type:'object',properties:{},additionalProperties:true},render:()=>[]},async execute(){return {}}}))
+  const shadowStepB=ToolStep.capture(registryTools,agentB)
+  const shadowAsmB=await registryCtx.systemPrompt.assemble({scope:agentB,agent:agentB,toolStep:shadowStepB})
+  assert.ok(!shadowAsmB.sections.some(s=>s.name==='dsh-houdini:guidance'&&s.text.length>0),'shadowed tool hides guidance')
+  assert.ok(!shadowAsmB.contexts.some(c=>c.name===SCENE&&c.text.length>0),'shadowed tool drops scene context')
+  disposeShadow()
+  disposeNative()
+
+  // 2. PTC root: agentA gets guidance + tools:sdk + scene context; restricted agentB drops all of them.
+  const disposePtc=new PtcToolRegistry(registryCtx,{name:RUN_CODE_NAME}).mountRoot()
+  const disposePtcRestrict=scopeB.ctx.tools.restrict({deny:['houdini_inspect']})
+  const ptcStepA=ToolStep.capture(registryTools,agentA),ptcStepB=ToolStep.capture(registryTools,agentB)
+  const ptcAsmA=await registryCtx.systemPrompt.assemble({scope:agentA,agent:agentA,toolStep:ptcStepA})
+  const ptcAsmB=await registryCtx.systemPrompt.assemble({scope:agentB,agent:agentB,toolStep:ptcStepB})
+  assert.ok(ptcAsmA.sections.some(s=>s.name==='dsh-houdini:guidance'&&s.text.length>0),'PTC admitted agent gets guidance')
+  assert.ok(ptcAsmA.contexts.some(c=>c.name===SCENE&&c.text.includes('real.hip')),'PTC admitted agent gets scene context')
+  assert.ok(!ptcAsmB.sections.some(s=>s.name==='dsh-houdini:guidance'&&s.text.length>0),'PTC restricted agent hides guidance')
+  assert.ok(!ptcAsmB.contexts.some(c=>c.name===SCENE&&c.text.length>0),'PTC restricted agent drops scene context')
+  disposePtcRestrict()
+  disposePtc()
+} finally {
+  await scopeA.dispose();await scopeB.dispose();await registryCtx.fiber.dispose()
+}
+console.log('scene context: native Inbox replacement/clear, 1000 consumed turns, cold pending resume, and Native/PTC ToolStep isolation passed')

@@ -1,7 +1,7 @@
 import {foldExecutorBinding} from '../../lib/executor-identity-projection.js'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import {Session} from '@deepseek-ai/dsh-session'
+import {createFixtureSession} from './fixture-session.mjs'
 import {createUserMessage,createToolResultMessage} from '@deepseek-ai/dsh-llm'
 import {supportOptions,supportPayload,supportEvent,supportPython} from '../../lib/support-report.js'
 import {ExecutorBinding} from '../../lib/executor-binding.js'
@@ -10,7 +10,7 @@ import {houdiniSnapshot} from '../../lib/dsh-adapter.js'
 const options={sessionId:'chosen-task',description:'restart then continue',includeContent:false,includeLogs:true,includePrevious:true}
 for(const bad of [{...options,path:'C:/secret'}, {...options,includeContent:'true'}, {...options,sessionId:''},
   {...options,description:'x'.repeat(4001)},null,[]])assert.throws(()=>supportOptions(bad))
-const selected=Session.create(options.sessionId),other=Session.create('unrelated-task')
+const selected=createFixtureSession(options.sessionId),other=createFixtureSession('unrelated-task')
 selected.append('user/message',createUserMessage({content:[{type:'text',text:'PRIVATE_CHAT_SENTINEL'}]}),{surfaceOp:'append'})
 await new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents())).ensure(selected,'a'.repeat(32))
 selected.append('user/message',houdiniSnapshot({name:'dsh-houdini:recovery-required',text:'diagnostic\n'+JSON.stringify({

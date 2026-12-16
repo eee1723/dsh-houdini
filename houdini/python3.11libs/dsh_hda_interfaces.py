@@ -199,10 +199,16 @@ def _update(t, fields):
     if 'default' in fields:
         kind, value = t.type(), fields['default']
         if (t.numComponents() != 1 or t.scriptCallback() or
-                getattr(t, 'menuItems', lambda: ())() or
                 getattr(t, 'itemGeneratorScript', lambda: '')() or
                 any(getattr(t, 'defaultExpression', lambda: ())())):
-            raise ValueError('defaults require literal scalar controls without menus/callbacks/default expressions')
+            raise ValueError('defaults require literal scalar controls without generators/callbacks/default expressions')
+        if isinstance(t, hou.MenuParmTemplate) and not t.menuUseToken():
+            if type(value) is not int or not 0 <= value < len(t.menuItems()):
+                raise ValueError('static menu default must be an existing integer item index')
+            t.setDefaultValue(value)
+            return t
+        if getattr(t, 'menuItems', lambda: ())():
+            raise ValueError('menu default edits require a static index-based MenuParmTemplate')
         valid = ((kind == hou.parmTemplateType.Float and type(value) in (int, float) and math.isfinite(value)) or
                  (kind == hou.parmTemplateType.Int and type(value) is int and -(2**31) <= value < 2**31) or
                  (kind == hou.parmTemplateType.String and isinstance(value, str)) or

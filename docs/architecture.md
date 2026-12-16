@@ -75,6 +75,8 @@ Bridge终态由生产者经DSH的`appendPluginRecord`写入同一Session中的`p
 
 `houdini_isolated`为本次调用在新hython中执行明确builder或已保存HIP的副本，复用[隔离检查器](../tools/isolated-houdini-check.py)、输入依赖复制与自有进程回收。结果保留本次输入版本、实际执行、进程退出、检查和产物；原生图像沿DSH附件返回，长任务沿DSH既有作业机制承载。
 
+可选 `hda_libraries` 复用同一输入规划、读取政策和暂存流程，在 worker 加载 HIP 或 builder 前按序加载选定定义。[SOP 改参测量](../houdini/python3.11libs/dsh_cook_profile.py)供隔离 builder 按需调用，使用原生 Performance Monitor 观察一次自然求值，并按共享原型统计输出。[隔离 HDA 回归](../tools/tests/dsh-isolated-hda-profile.test.py)覆盖新实例、缓存命中、参数修改及多输出。
+
 输入文件与有界帧序列使用同一清单，限制由[输入政策](../houdini/isolated-execution-policy.json)维护；Python检查器的纯规划入口是清单语法、序列展开和检查定义的唯一实现。清单可直接来自绝对文件，也可作为调用内联对象提交：内联`code`由Host一次性序列化、经同一规划入口校验，并由检查器写成run内的生成脚本；内联清单的相对路径锚当前DSH工作区，文件清单仍锚清单目录。Host将经DSH读取的原字节交给该入口；规划不读取依赖或调用HOM，Host再逐文件消费DSH读取政策。校验失败在作业准入前返回；worker用同一解析器并核对授权字节摘要后复制输入。run目录由Host在启动前原子预留，已存在或并发占用时直接拒绝，不覆盖也不复用旧证据；内联源码、授权清单原字节和输入版本留在同一run的`request.json`与`inputs/`。run报告与hash归档保存完整执行事实，原生canonical只保留轻量投影；工具展示与后台通知分别按交互用途投影，通知只携带定位信息和数量，不再复制全部输入异常。大型run报告通过operation=read的默认摘要、select多字段与JSON Pointer分页按需消费，聚合正文超限时不反复返回整份报告。完整执行的地址由DSH适配器returnedExecutions统一识别，只走生产者声明的live或isolated槽位；详情读取和离线审计复用它，不递归猜测用户返回值。
 
 DSH团队负责创建子任务、上下文和消息；每个作者可以调用同一工具完成独立构建与自验证，不需要常驻子作者执行端或新的会话状态机。同一live现场仍只有一个修改作者。团队默认交付builder及输入/入口和实际检查；现场作者通过现有exec/job的script入口执行并观察实际消费者，不自动合并或重放。需保留已有节点真实状态时按需使用原生片段；未保存现场与未声明依赖不属于独立检查的证据范围。按需方法见[独立执行skill](../skills/houdini-isolated-execution/SKILL.md)。

@@ -39,6 +39,10 @@ manifest至少声明`script`、`hip`或内联`code`之一，`script`与`code`不
 
 `files`列出额外输入并保留相对结构；帧序列用`{"pattern":"cache/points.$F4.bgeo.sc","start":1,"end":240}`，可加正整数`step`，端点包含在范围内。每项可以是文件名或序列对象，不需枚举几百个路径；仅展开一个`$F`或`$F1..$F8`，不执行变量、表达式或通配扫描。所有展开文件都须存在并通过DSH读取政策，重复/别名拒绝；上限为10000项输入（含HIP/script）、共2 GiB。清单语法、序列和checks由同一纯规划入口在作业准入前检查，不执行Houdini或打开依赖；每个依赖仍由Host按DSH政策读取。Host授权的manifest原字节在执行前再核对，提交后改清单会在执行前拒绝，不能悄悄换一批依赖。
 
+测试独立 HDA 时用 `hda_libraries: ["assets/part.hda"]` 选定可信定义。worker 按声明顺序加载暂存副本，随后打开可选 HIP 并运行 builder。同级贴图、几何等依赖照原布局放进 `files`，资产库只列一次。用 `tab_create` 创建准确的类型；检查已有实例时回读其 `type().definition().libraryFilePath()`。本次加载只在 worker 内有效。检查安装包的开机发现另走真实 Package 入口。
+
+需要定位改参卡顿时，在同一 builder 里使用 `dsh_cook_profile.sample`。例如先 `sample(node)` 取得首次读取，再以 `sample(node, lambda: set_parms(node, {'width': 2}))` 测一次增量修改。`output_index` 选公共 SOP 端口，默认 0。`top` 控制回传几行。完整参数名、具体设值和版号由本次资产决定。返回的 `wall_ms` 包含参数动作和取该端口几何的等待；原生 Performance Monitor 给出此次实际重算的节点、自身时间与次数。另列顶层多边形、打包几何数量，以及按直接多边形数排序的唯一打包原型和放置次数。嵌套几何、其他打包类型和 UE 接收端成本需分别观察。
+
 `checks`可省略或为空数组，适合接口发现、独立断言或只需builder返回值的试验；不为这类任务额外制造几何输出。需要检查SOP、缓存或ROP时再列明每项唯一`id`、`kind`（cook/cache/render）、实际`node`与`frame`；cache/render另给相对输出`file`。可选`expect`只支持cook/cache的`points`与`primitives`计数，部件关系和控制行为在builder中用相应动词实测。
 
 例如自验证一个2米宽的可编辑源件，`build.py`使用worker已注入的环境：

@@ -285,7 +285,8 @@ def hda_set_interface(
 
     增量模式：spec省略，传edits=[{op:'update',name,fields}或{op:'add',spec,folder?}]
     并把parameter_ui返回的interface_sha256传为expected_sha256。update支持label/help/default/min/max/min_strict/
-    max_strict/hidden/join_next/disable_when/hide_when。dry_run=True预览但仍须exec。
+    max_strict/hidden/join_next/disable_when/hide_when。静态索引菜单的default使用已有选项的整数索引；
+    动态菜单、token值菜单及回调默认值不可按索引改写。dry_run=True预览但仍须exec。
     所有受影响实例均检查ownership；保留旧通道值/keys/locks，新实例用新默认。
     不支持删除/改名/移动/类型转换/ramp/multiparm/实例界面覆盖；最多32项、64实例。
     同步失败恢复本调用的定义、通道、磁盘库，不保证外部副作用或后续exec失败恢复。

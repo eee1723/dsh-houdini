@@ -1,7 +1,6 @@
 import {foldExecutorBinding} from '../../lib/executor-identity-projection.js'
-import {fixtureProjectionContext} from './fixture-session.mjs'
+import {createFixtureSession,fixtureProjectionContext} from './fixture-session.mjs'
 import assert from 'node:assert/strict'
-import {Session} from '@deepseek-ai/dsh-session'
 import {HoudiniBridge} from '../../lib/bridge.js'
 import {ExecutorBinding,recordedExecutorIdentity} from '../../lib/executor-binding.js'
 import {foldExecutorState} from '../../lib/executor-identity-projection.js'
@@ -34,7 +33,7 @@ class Bridge extends HoudiniBridge {
 }
 async function fixture(answerer){
   let durable=true,flushes=0,service,questions=0,duringFlush
-  const connection=new Bridge(),session=Session.create('recovery-task'),agent={id:session.id,session,status:'idle',inject:message=>session.append('agent/inbox/spliced',{target:'next-step',start:0,inserted:[message]})}
+  const connection=new Bridge(),session=createFixtureSession('recovery-task'),agent={id:session.id,session,status:'idle',inject:message=>session.append('agent/inbox/spliced',{target:'next-step',start:0,inserted:[message]})}
   installSceneRecovery(await fixtureProjectionContext({provide:(name,value)=>{assert.equal(name,'houdiniRecovery');service=value},
     get:name=>name==='userQuestions'?{ask:async input=>{questions++;return answerer?.(input)??{answers:[]}}}:undefined,
     sessions:{flush:async()=>{flushes++;await duringFlush?.();return durable}}}),connection)

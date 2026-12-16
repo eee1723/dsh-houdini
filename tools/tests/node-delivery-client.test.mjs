@@ -1,15 +1,14 @@
 import {foldExecutorBinding} from '../../lib/executor-identity-projection.js'
-import {fixtureProjectionContext,fixturePtcValue} from './fixture-session.mjs'
+import {createFixtureSession,fixtureProjectionContext,fixturePtcValue} from './fixture-session.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import * as cordis from '@deepseek-ai/cordis'
 import {z} from 'zod'
 import {SystemPrompt} from '@deepseek-ai/dsh-system-prompt'
-import {ToolRuntime} from '@deepseek-ai/dsh-tools'
-import {NativeToolExecutor} from '@deepseek-ai/dsh-tool-executor-native'
-import {PtcExecutor} from '@deepseek-ai/dsh-tool-executor-ptc'
-import {Session} from '@deepseek-ai/dsh-session'
+import {ToolRuntime,RUN_CODE_NAME} from '@deepseek-ai/dsh-tools'
+import {NativeToolRegistry} from '@deepseek-ai/dsh-tool-registry-native'
+import {PtcToolRegistry} from '@deepseek-ai/dsh-tool-registry-ptc'
 import {createToolResultMessage} from '@deepseek-ai/dsh-llm'
 import {validateStoredEvents} from '@deepseek-ai/dsh-session-persistence'
 import {registerHoudiniTools} from '../../lib/tools.js'
@@ -38,8 +37,10 @@ let conversationFactory
 vm.runInNewContext(dshSource,{window:{__ModuleLoader__:{load(module){conversationFactory=module.factory}}}})
 const browserModules = {
   '@deepseek-ai/dsh-client-ui-primitives': {},
+  '@deepseek-ai/dsh-client-ui-primitives/client': {},
   '@deepseek-ai/dsh-client-store': {},
   '@deepseek-ai/dsh-client-ui-slots': {},
+  '@deepseek-ai/dsh-client-ui-slots/client': {},
   '@deepseek-ai/cordis': cordis,
   react: {memo:component=>component,forwardRef:component=>component,createContext:()=>({})},
   'react/jsx-runtime': {},
@@ -62,10 +63,10 @@ const ctx=await fixtureProjectionContext(new cordis.Context())
 ctx.provide('workingDirectory',{ensure:async()=>process.cwd()})
 new SystemPrompt(ctx,{})
 const runtime=new ToolRuntime(ctx)
-const nativeExecutor=new NativeToolExecutor(ctx),ptcExecutor=new PtcExecutor(ctx)
+const nativeRegistry=new NativeToolRegistry(),ptcRegistry=new PtcToolRegistry(ctx,{name:RUN_CODE_NAME})
 let releaseExecutor
 installHoudiniExecutionLog(ctx)
-const session=Session.create('node-delivery-client-task-a')
+const session=createFixtureSession('node-delivery-client-task-a')
 await new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents())).ensure(session,executorId)
 const agent={id:session.id,session,ctx,options:{provider:'fixture',model:'text'}}
 const receipt={ok:true,stdout:'',stderr:'',result:{kind:'houdini/node-delivery-v1',nodes:[
@@ -86,7 +87,7 @@ session.append('turn/start',{turn:1})
 session.append('step/start',{turn:1,step:1})
 async function run(callId,name,args) {
   releaseExecutor?.()
-  releaseExecutor=runtime.setExecutor(name==='run_code'?ptcExecutor:nativeExecutor)
+  releaseExecutor=name==='run_code'?ptcRegistry.mountRoot():runtime.setRoot(nativeRegistry)
   const batch=await runtime.execute({calls:[{type:'tool-call',id:callId,name,arguments:JSON.stringify(args)}],
     agent,signal,log:{turn:1,step:1}})
   const result=batch.results[0].result
@@ -117,7 +118,7 @@ assert.equal(projection.forClosing(assembler.snapshot(projection.view.target),{.
 const beforeNested=projection.forClosing(assembler.snapshot(projection.view.target),{...owner,seq:nestedEvent.seq})
 assert.equal(beforeNested[0].path,'/obj/bicycle/CTRL','closing sequence excludes later observations')
 const stored=validateStoredEvents(session.header,JSON.parse(JSON.stringify(events)))
-const restored=Session.create(session.id,stored,session.header)
+const restored=createFixtureSession(session.id,stored,session.header)
 assert.equal(JSON.stringify(projection.forClosing(assemble(restored.snapshotEvents()).snapshot(projection.view.target),owner)),JSON.stringify(cards),
   'real native and PTC delivery projection survives durable DSH replay')
 
@@ -148,7 +149,7 @@ for(const mode of ['native','metadata','legacy']) {
   const originalCards=projection.forClosing(assemble([...events,issue,generic]).snapshot(projection.view.target),jobOwner);
   assert.equal(originalCards[0].path,'/obj/bicycle/CTRL_RENAMED','ordinary jobs cannot introduce Houdini node delivery');
 }
-const completionCall='background-submit',completionSession=Session.create(session.id,events,session.header);
+const completionCall='background-submit',completionSession=createFixtureSession(session.id,events,session.header);
 completionSession.append('tool/call',{turn:1,step:1,callId:completionCall,name:'houdini_job_submit',arguments:'{}'});
 recordHoudiniJobExecution({agent:{session:completionSession},callId:completionCall},{...liveValue,status:'done',
   requestReceipt:{request_ref:'b'.repeat(32)+'.'+'8'.repeat(32)}});

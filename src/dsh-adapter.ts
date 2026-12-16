@@ -1,8 +1,8 @@
-/** DSH 0.2 message producers and native/nested execution-log adapter. */
+/** DSH 0.3 message producers and native/nested execution-log adapter. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {Agent} from '@deepseek-ai/dsh-agent'
 import {createUserMessage,type ContentBlock,type ContextFormed} from '@deepseek-ai/dsh-llm'
-import {appendPluginRecord} from '@deepseek-ai/dsh-session'
+import {appendPluginRecord} from '@deepseek-ai/dsh-session-store'
 import type {ExecResult,JsonValue} from './bridge.js'
 import type { SessionEvent } from './execution-history.js'
 import { houdiniToolKind } from './tool-catalog.js'

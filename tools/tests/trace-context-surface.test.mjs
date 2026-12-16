@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import {Session,foldSurface,deriveEventMessage} from '@deepseek-ai/dsh-session';
+import {deriveEventMessage} from '@deepseek-ai/dsh-session';
+import {foldSurface} from '@deepseek-ai/dsh-session-store';
+import {createFixtureSession} from './fixture-session.mjs';
 import {createSystemMessage,createUserMessage,createAssistantMessage,createToolResultMessage} from '@deepseek-ai/dsh-llm';
 import {collectRequestContexts,collectRequestTelemetry} from '../trace-session-lib.mjs';
-const s=Session.create('context-audit');
+const s=createFixtureSession('context-audit');
 const sys=(text,intent={surfaceOp:'append'})=>s.append('system/message',{turn:1,step:1,message:createSystemMessage(text,'fixture')},intent);
 const response=step=>s.append('assistant/message',{turn:1,step,usage:{inputTokens:2,cacheReadTokens:4,outputTokens:3,reasoningTokens:2,totalTokens:9},stream:[{ignored:'not model input'.repeat(100)}],message:createAssistantMessage({source:{provider:'fixture',model:'fixture'},content:[{type:'text',text:'response'},{type:'reasoning',text:'fixture reasoning'}]})},{surfaceOp:'append'});
 const head=sys('You are a Houdini automation agent. render_view');
@@ -44,7 +46,7 @@ for(const variant of ['missing-marker','missing-sources','wrong-sources']) {
  assert.equal(rejected.systemChars,null,variant);
  assert(rejected.projectionError,variant+' needs an explicit unknown reason');
 }
-const crossing=Session.create('crossing-replacement');
+const crossing=createFixtureSession('crossing-replacement');
 crossing.append('system/message',{turn:1,step:1,message:createSystemMessage('system','fixture')},{surfaceOp:'append'});
 const u=crossing.append('user/message',createUserMessage({source:{kind:'user'},content:[{type:'text',text:'preserve'}]}),{surfaceOp:'append'});
 crossing.append('assistant/message',{turn:1,step:1,stream:[],message:createAssistantMessage({source:{provider:'fixture',model:'fixture'},content:[{type:'tool-call',id:'c',name:'houdini_query',arguments:'{}'}]})},{surfaceOp:'append'});

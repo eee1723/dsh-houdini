@@ -27,6 +27,7 @@ description: 开发、维护和交付Houdini HDA、Shelf/Tab、Python Panel与Vi
 | 当前要解决的问题 | 资料 |
 |---|---|
 | 新建HDA、公开输入输出、定义保存或版本维护 | [HDA维护](references/hda-maintenance.md)；先证明公开控制→新实例→输出消费者成立 |
+| 实例调参后需要等很久 | 用[隔离执行](../houdini-isolated-execution/SKILL.md)加载指定定义，在同一实例测首次、原值再读和实际改动；参照本次重算节点和最大原型定位成本。接入引擎时再取接收端时间。 |
 | 参数控件、布局或绑定 | 按名加载houdini-parameter-ui；HDA特有部分读[HDA UI](references/hda-ui.md)，复杂组件再读[UI组件](references/ui-components.md) |
 | 资源路径、已有包扩展、新包注册、Python依赖与更新 | [脚本与存放](references/scripts-and-packaging.md) |
 | Shelf、Tab、快捷键、面板或视口交互入口 | [工具入口](references/shelf-and-hotkeys.md) |

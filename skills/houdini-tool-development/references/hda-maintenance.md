@@ -15,6 +15,8 @@ SOP公共端口用sop_set_output(末端,output_index=端口索引)复用/创建�
 先用最小几何验证公开控制→定义界面→新实例→下游消费者，再扩展复杂网络。新实例的HOM identity须重新取得。
 原实例spare不会自动证明定义已携带参数；冲突写前拒绝时保留源实例，用显式promote迁移，不能删除唯一状态来赌修复。
 
+从已有控制的子网交付 HDA 时，让 `hda_create` 的回执决定下一步。`pending_spare_parameter_count` 大于零，先在返回的转换实例上完成 `hda_edit('promote')` 的预览与迁移，再新建实例核对。只需改一个已发布控制的默认值时，用 `parameter_ui` 取当前版本指纹，通过 `hda_set_interface(edits=...)` 定点更新。这样可保留文件选择、菜单、表达式和文件夹模板，无需把整个面板转写成另一份 Python 字典。
+
 “解锁内容”“将修改保存到定义”“匹配定义重新锁定”“拆解/移除资产封装”是不同动作。
 重新匹配会丢弃未保存的内部修改，保存定义会影响共享实例；都不等于普通参数编辑。执行层只接续本次明确操作为自有实例重建的新identity，已有或foreign后代不被认领；失败回滚的身份恢复也由执行层核对，不自行用allow_foreign绕过。
 hda_edit分别提供unlock/save/lock/promote；每次先dry_run，核对plan_sha256、共享实例与丢弃范围，应用时传expected_plan。

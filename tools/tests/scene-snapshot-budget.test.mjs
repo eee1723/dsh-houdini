@@ -10,13 +10,13 @@
 // This exercises the real AgentLoop/SystemPrompt/RuntimeContextProjection from
 // installed DSH packages with a fixture LLM and a fixture Bridge; it wires the
 // same section/hook shape as src/context.ts so only provider text is measured.
-import {SessionStore} from '@deepseek-ai/dsh-session'
+import {SessionStore} from '@deepseek-ai/dsh-session-store'
 import {Context} from '@deepseek-ai/cordis'
 import {SystemPrompt} from '@deepseek-ai/dsh-system-prompt'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import {AgentRegistry} from '@deepseek-ai/dsh-agent'
 import ToolsService from '@deepseek-ai/dsh-tools'
-import {NativeToolExecutor} from '@deepseek-ai/dsh-tool-executor-native'
+import {NativeToolRegistry} from '@deepseek-ai/dsh-tool-registry-native'
 import {LlmRuntime,LlmAdapter} from '@deepseek-ai/dsh-llm'
 import assert from 'node:assert/strict'
 import {SceneContextProvider} from '../../lib/scene-context.js'
@@ -44,11 +44,11 @@ const sceneSnapshots=(events)=>{
 
 async function run(){
   const ctx=new Context()
-  new SessionStore(ctx)
   await fixtureProjectionContext(ctx)
+  new SessionStore(ctx)
   await ctx.plugin(SystemPrompt,{}).await()
   const tools=new ToolsService(ctx,{})
-  tools.setExecutor(new NativeToolExecutor(ctx))
+  tools.setRoot(new NativeToolRegistry())
   const llm=new LlmRuntime(ctx)
   let captures=0
   const bridge={async sceneContext(){captures++;return {ok:true,result:{frame:1,version:'22.0.368',
@@ -95,7 +95,7 @@ async function run(){
   }
   llm.registerAdapter(['fixture'],new Adapter())
   await ctx.plugin(AgentRegistry).await()
-  await ctx.plugin(AgentLoop,{agents:[]}).await()
+  await ctx.plugin(AgentLoop,{}).await()
   try{
     handle=await ctx.agents.create({sessionId:'scene-snapshot-budget',
       agentOptions:{provider:'fixture',model:'fixture-model'}})

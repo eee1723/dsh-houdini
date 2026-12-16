@@ -112,7 +112,7 @@ export function apply(ctx) {
         const roster=await ctx.agentPresets.remoteExportList();
         const lease=await ctx.agentPresets.acquireScope('houdini');
         try {
-          const tools=ctx.tools.schemas(lease.key).map(tool=>tool.name);
+          const tools=ctx.tools.getAll(lease.key).map(tool=>tool.name);
           const graph=ctx.clientModules.graph();
           const rootEntries=[...ctx.loader.entries()].map(entry=>({name:entry.options.name,disabled:entry.disabled}));
           const activation=await auditStartupEntries(ctx,'owned-smoke',()=>{});

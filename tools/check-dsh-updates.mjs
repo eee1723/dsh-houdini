@@ -9,7 +9,7 @@ import semver from 'semver'
 const registry = 'https://registry.npmjs.org/@deepseek-ai%2fdsh'
 const releases = 'https://api.github.com/repos/deepseek-ai/deepseek-harness/releases'
 const feeds = 'https://download.deepseek.com/dsh-desk/feeds/win-x64'
-const channels = ['stable', 'nightly']
+const channels = ['stable', 'develop', 'nightly']
 
 async function request(url) {
   const response = await fetch(url, {signal: AbortSignal.timeout(20000)})

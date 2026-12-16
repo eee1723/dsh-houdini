@@ -1,4 +1,4 @@
-import {fixturePtcValue} from './fixture-session.mjs'
+import {createFixtureSession,fixtureProjectionContext,fixturePtcValue} from './fixture-session.mjs'
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,10 +16,9 @@ import {execPresentationMeta,renderExec} from '../../lib/tool-output.js';
 import {MAX_PRESENTATION_BYTES} from '../../lib/result-policy.js';
 import {createHash} from 'node:crypto';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
-import {ToolsService,defineTool} from '@deepseek-ai/dsh-tools';
-import {NativeToolExecutor} from '@deepseek-ai/dsh-tool-executor-native';
-import {PtcExecutor} from '@deepseek-ai/dsh-tool-executor-ptc';
-import {Session} from '@deepseek-ai/dsh-session';
+import {ToolsService,defineTool,RUN_CODE_NAME} from '@deepseek-ai/dsh-tools';
+import {NativeToolRegistry} from '@deepseek-ai/dsh-tool-registry-native';
+import {PtcToolRegistry} from '@deepseek-ai/dsh-tool-registry-ptc';
 import {execOutputSchema} from '../../lib/tool-output.js';
 
 // Use retention's native async resolver: Windows short names can survive realpathSync.
@@ -252,7 +251,7 @@ try {
     assert.equal(fs.statSync(retained.details.locator).size,retained.details.bytes);
     assert.equal(createHash('sha256').update(fs.readFileSync(retained.details.locator)).digest('hex'),retained.details.sha256);
     assert.equal(retained.details.sha256,createHash('sha256').update(JSON.stringify(huge)).digest('hex'),'native bytes equal every original JSON byte');
-    const producerSession=Session.create('retained-job-fact');
+    const producerSession=createFixtureSession('retained-job-fact');
     recordHoudiniJobExecution({agent:{session:producerSession},callId:'original-submission'},retained);
     const producerRead=await readResource({kind:'result',ref:retained.details.sha256},
       {agent:{session:producerSession}});
@@ -277,7 +276,7 @@ try {
     assert.match(unavailable.details.recovery,/not durably retained/);assert.match(unavailable.details.spill_error,/ENOSPC/);
     assert(Buffer.byteLength(JSON.stringify(execPresentationMeta(unavailable)))<=MAX_PRESENTATION_BYTES+8192);
     assert(Buffer.byteLength(renderExec(unavailable)[0].text)<=MAX_PRESENTATION_BYTES);
-    const unavailableSession=Session.create('unavailable-job-fact');
+    const unavailableSession=createFixtureSession('unavailable-job-fact');
     recordHoudiniJobExecution({agent:{session:unavailableSession},callId:'lost-original'},unavailable);
     const unavailableRead=await readResource({kind:'result',ref:unavailable.details.sha256},{agent:{session:unavailableSession}});
     assert.equal(unavailableRead.result.status,'durable_original_unavailable');
@@ -292,17 +291,18 @@ try {
     assert.equal(metadata.canonical.execution.runtime_id,huge.execution.runtime_id);assert.equal(metadata.checksPending,true);
     assert.equal(metadata.outcome.operations.failed,1);assert(Buffer.byteLength(JSON.stringify(metadata))<=MAX_PRESENTATION_BYTES+8192);
     assert(!renderExec(noisy)[0].text.includes('\ufffd'),'UTF-8 presentation cuts introduce no replacement codepoint');
-    // The real rc.1 executors snapshot the complete structured result while
+    // The real 0.3 registries snapshot the complete structured result while
     // persisting only presentation metadata/content, in native and PTC paths.
+    await fixtureProjectionContext(storageContext);
     new SystemPrompt(storageContext,{});
     const registry=new ToolsService(storageContext,{});
     registry.register(defineTool({name:'original_result',description:'Fixture result',parameters:{},
       output:{schema:execOutputSchema,render:(_args,value)=>renderExec(value),presentationMeta:(_args,value)=>execPresentationMeta(value)},
       execute:()=>noisy}));
-    const liveSession=Session.create('result-memory-bound'),liveAgent={id:liveSession.id,session:liveSession,ctx:storageContext,options:{}};
+    const liveSession=createFixtureSession('result-memory-bound'),liveAgent={id:liveSession.id,session:liveSession,ctx:storageContext,options:{}};
     const execute=(name,id)=>registry.execute({calls:[{type:'tool-call',id,name,arguments:JSON.stringify(name==='run_code'?{code:'return await tools.original_result({})',description:'Read fixture result'}:{})}],
       agent:liveAgent,signal:new AbortController().signal,log:{turn:1,step:1}});
-    const releaseNative=registry.setExecutor(new NativeToolExecutor(storageContext));
+    const releaseNative=registry.setRoot(new NativeToolRegistry());
     const nativeBatch=await execute('original_result','bounded-native');
     assert.equal(nativeBatch.results[0].result.isError,false,nativeBatch.results[0].result.error?.message);
     assert.equal(nativeBatch.results[0].result.value.result.payload,huge.result.payload);
@@ -315,7 +315,7 @@ try {
     storageContext.provide('ptcRuntime',{language:'typescript',resolve:request=>request,async run(request){
       nestedOriginal=fixturePtcValue(await request.bindings[0].functions.original_result({}));return {output:[{type:'text',text:JSON.stringify({read:true})}]};
     }});
-    const releasePtc=registry.setExecutor(new PtcExecutor(storageContext));
+    const releasePtc=new PtcToolRegistry(storageContext,{name:RUN_CODE_NAME}).mountRoot();
     const nestedBatch=await execute('run_code','bounded-ptc');
     assert.equal(nestedBatch.results[0].result.isError,false,nestedBatch.results[0].result.error?.message);
     assert.equal(nestedOriginal.result.payload,huge.result.payload);

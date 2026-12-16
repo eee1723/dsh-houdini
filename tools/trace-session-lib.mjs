@@ -4,14 +4,14 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 
-// Legacy traces remain readable without DSH installed. V3 is certified only
+// Legacy traces remain readable without DSH installed. V3/V4 are certified only
 // by the public native validator; absence is reported as unknown, not emulated.
 let nativeSurfaceApi = null;
 try {
-  const [session, surface] = await Promise.all([
-    import('@deepseek-ai/dsh-session'), import('@deepseek-ai/dsh-session/surface'),
+  const [session, store] = await Promise.all([
+    import('@deepseek-ai/dsh-session'), import('@deepseek-ai/dsh-session-store'),
   ]);
-  nativeSurfaceApi = {SurfaceManager:surface.SurfaceManager,
+  nativeSurfaceApi = {foldSurface:store.foldSurface,
     snapshot:session.snapshotSessionEvent, message:session.deriveEventMessage,
     version:session.SESSION_FORMAT_VERSION};
 } catch { /* collectRequestContexts reports the unavailable validator explicitly */ }
@@ -265,13 +265,13 @@ export function collectRequestContexts(events, {includeSystemText = false} = {})
   const eligible = new Set(['system/message', 'user/message', 'assistant/message', 'tool/result']);
   const surface = [], rows = [], seenRequests = new Set();
   const nativeLog = [];
-  const manager = v3 && typeof nativeSurfaceApi?.SurfaceManager === 'function'
-    ? new nativeSurfaceApi.SurfaceManager(nativeLog) : null;
-  let header = {}, complete = !v3 || !!manager, projectionError = complete ? null : 'Native V3 surface validator unavailable';
+  let lastValidatedLen = 0, lastFolded = {nodes:[], projectedMessages:new Map()};
+  const hasNative = v3 && typeof nativeSurfaceApi?.foldSurface === 'function';
+  let header = {}, complete = !v3 || hasNative, projectionError = complete ? null : 'Native V3 surface validator unavailable';
   if (v3 && fileVersion > nativeSurfaceApi?.version) {
     complete = false; projectionError = 'Session format is newer than the installed native validator';
   }
-  const message = e => v3 ? nativeSurfaceApi.message(e)
+  const message = (e, projectedMessages) => v3 ? nativeSurfaceApi.message(e, projectedMessages)
     : e.type === 'user/message' ? e.data : e.data?.message;
   const reject = (event, error) => {
     complete = false;
@@ -283,13 +283,31 @@ export function collectRequestContexts(events, {includeSystemText = false} = {})
       : /seq|contiguous/.test(text) ? 'noncontiguous event sequence' : 'invalid event/message invariant';
     projectionError ??= `Native V3 validation rejected seq ${event.seq}: ${category}`;
   };
-  const snapshot = (event, boundary = 'before_assistant_message') => {
+  const foldPrefix = (prefix, withNext = null) => {
+    try {
+      const folded = nativeSurfaceApi.foldSurface(prefix);
+      if (withNext !== null) nativeSurfaceApi.foldSurface([...prefix, withNext]);
+      lastFolded = folded;
+      lastValidatedLen = prefix.length + (withNext !== null ? 1 : 0);
+      return folded;
+    } catch (error) {
+      const candidate = withNext !== null ? [...prefix, withNext] : prefix;
+      let failing = candidate.at(-1) || {}, firstError = error;
+      for (let len = Math.max(1, lastValidatedLen + 1); len <= candidate.length; len++) {
+        try { nativeSurfaceApi.foldSurface(candidate.slice(0, len)); }
+        catch (err) { failing = candidate[len - 1]; firstError = err; break; }
+      }
+      reject(failing, firstError);
+      return null;
+    }
+  };
+  const snapshot = (event, boundary = 'before_assistant_message', folded = lastFolded) => {
     const parts = {system:0,user:0,plugin:0,skill_catalog:0,assistant_text:0,reasoning:0,tool_arguments:0,tool_results:0};
     const systems = [];
     let messageCount = 0;
-    const visible = complete ? (v3 ? manager.nodes.map(seq=>nativeLog[seq]) : surface) : [];
+    const visible = complete ? (v3 ? folded.nodes.map(seq=>nativeLog[seq]) : surface) : [];
     for (const e of visible) {
-      const m = message(e);
+      const m = message(e, folded?.projectedMessages);
       if (!m) continue;
       if (['system/message','assistant/message'].includes(e.type) && !m.content?.length) continue;
       messageCount++;
@@ -335,21 +353,24 @@ export function collectRequestContexts(events, {includeSystemText = false} = {})
     if (v3 && complete) {
       try {
         e = nativeSurfaceApi.snapshot(raw);
-        manager.validateNext(e); // validate BEFORE certifying this request prefix
       } catch (error) { reject(raw,error); }
     }
     if (e.type === 'request/header') header = e.data?.header || {};
     if (e.type === 'assistant/message') {
       const key = e.data?.turn != null && e.data?.step != null ? `${e.data.turn}/${e.data.step}` : `seq:${e.seq}`;
-      if (!seenRequests.has(key)) { snapshot(e); seenRequests.add(key); }
+      if (!seenRequests.has(key)) {
+        if (v3 && complete) foldPrefix(nativeLog, e);
+        snapshot(e);
+        seenRequests.add(key);
+      }
     }
     if (v3) {
-      if (complete) {
-        nativeLog.push(e);
-        try { void manager.nodes; } catch (error) { reject(e,error); }
-      }
+      if (complete) nativeLog.push(e);
     } else if (eligible.has(e.type)) surface.push(e);
   }
-  if (!rows.length) snapshot(events.at(-1) || {}, 'header_only_no_observed_response');
+  if (!rows.length) {
+    if (v3 && complete) foldPrefix(nativeLog);
+    snapshot(events.at(-1) || {}, 'header_only_no_observed_response');
+  }
   return rows;
 }

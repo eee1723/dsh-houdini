@@ -1,8 +1,7 @@
 import {foldExecutorBinding} from '../../lib/executor-identity-projection.js'
-import {fixtureProjectionContext} from './fixture-session.mjs'
+import {createFixtureSession,fixtureProjectionContext} from './fixture-session.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import {Session} from '@deepseek-ai/dsh-session'
 import {ExecutorBinding,recordedExecutorIdentity} from '../../lib/executor-binding.js'
 import {ExecutorRouter} from '../../lib/executor-routing.js'
 import {HoudiniBridge} from '../../lib/bridge.js'
@@ -11,7 +10,7 @@ import {recordHoudiniContext} from '../../lib/dsh-adapter.js'
 import {projectedExecutorState} from '../../lib/executor-identity-projection.js'
 
 const identity='a'.repeat(32),signal=new AbortController().signal
-const session=Session.create('durability-boundary')
+const session=createFixtureSession('durability-boundary')
 await new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents())).ensure(session,identity)
 const projectionCtx=await fixtureProjectionContext()
 let contacted=0
@@ -22,7 +21,7 @@ await assert.rejects(router.sceneContextFor(session,signal),/尚未可靠保存/
 assert.equal(contacted,0,'failed durability must precede endpoint verification or scene traffic')
 
 async function chooseFixture(choice) {
-  const source=Session.create('choose-project')
+  const source=createFixtureSession('choose-project')
   const header={cwd:path.resolve('tools/out/before-choice')}
   let service,hook,questions=0
   const selected=path.resolve('tools/out/selected-project'),resolutions=[],traffic=[]

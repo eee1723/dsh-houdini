@@ -33,6 +33,12 @@ with tempfile.TemporaryDirectory(prefix='dsh-isolated-manifest-') as raw:
     save(valid)
 
     assert runner.load_manifest(file)==valid
+    library_case = {'code': 'pass', 'hda_libraries': ['assets/model.hda'], 'files': ['assets/mesh.bgeo']}
+    plan = runner.plan_manifest_bytes(json.dumps(library_case).encode())
+    assert [entry['path'] for entry in plan['files']] == ['assets/model.hda', 'assets/mesh.bgeo']
+    for invalid in ('assets/model.hda', ['../model.hda'], ['script.py'], ['assets/MODEL.hda', 'assets/model.hda']):
+        rejects(lambda: runner.validate_manifest({**library_case, 'hda_libraries': invalid}))
+    rejects(lambda: runner.validate_manifest({**library_case, 'files': ['assets/model.hda']}))
     def chatty_native_call():
         os.write(1,b'prefix\n'+b'x'*200000+b'\n')
         os.write(1,b"[12:34:56] mantra: Unable to load texture 'E:/missing.png'\n")

@@ -4,26 +4,34 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {createRequire} from 'node:module';
+import {createRequire,registerHooks} from 'node:module';
 import {pathToFileURL} from 'node:url';
 
 const root=path.resolve(import.meta.dirname,'../..'),runtime=path.resolve(process.argv[2]??root);
+const runtimePackageUrl=pathToFileURL(path.join(runtime,'package.json')).href;
 const require=createRequire(path.join(runtime,'package.json'));
+if(runtime!==root){
+  registerHooks({resolve(specifier,context,nextResolve){
+    if(specifier.startsWith('@deepseek-ai/')&&context.parentURL?.startsWith(pathToFileURL(path.join(root,'lib')).href))
+      return nextResolve(specifier,{...context,parentURL:runtimePackageUrl});
+    return nextResolve(specifier,context);
+  }});
+}
 const load=name=>import(pathToFileURL(require.resolve('@deepseek-ai/'+name)).href);
 const {PtcInspectableValue}=await load('dsh-ptc-runtime');
 const target=JSON.parse(fs.readFileSync(path.join(runtime,'node_modules/@deepseek-ai/dsh/package.json'),'utf8')).version;
 assert(JSON.parse(fs.readFileSync(path.join(root,'dsh-runtime-compatibility.json'),'utf8')).releases.some(row=>row.dshVersion===target),'test an explicitly supported official runtime');
-const [{Context},{default:SystemPrompt},{default:ToolRuntime},{default:AgentRegistry},{default:LocalJobs},ToolJobs,
-  {Session},SpillPolicy,{createScope},NativeExecution,PtcExecution,{SessionProjectionRegistry}]=await Promise.all([
+const [{Context},{default:SystemPrompt},{default:ToolRuntime,RUN_CODE_NAME},{default:AgentRegistry},{default:LocalJobs},ToolJobs,
+  {buildSessionHeader,checkSessionLog},{ArraySessionData},{PersistedSessionDataService},{Session},SpillPolicy,{createScope},NativeExecution,PtcExecution,{SessionProjectionRegistry}]=await Promise.all([
   load('cordis'),load('dsh-system-prompt'),load('dsh-tools'),load('dsh-agent'),load('dsh-jobs-local'),load('dsh-tool-jobs'),
-  load('dsh-session'),load('dsh-spill-policy'),load('dsh-scope'),load('dsh-tool-executor-native'),load('dsh-tool-executor-ptc'),load('dsh-session-projection')]);
+  load('dsh-session'),load('dsh-session-data'),load('dsh-session-data-persisted'),load('dsh-session-store'),load('dsh-spill-policy'),load('dsh-scope'),load('dsh-tool-registry-native'),load('dsh-tool-registry-ptc'),load('dsh-session-projection')]);
 const {LiveJobs}=await import(pathToFileURL(path.join(root,'lib/live-jobs.js')).href);
 const {renderJobHandle,renderExec,jobHandleMeta}=await import(pathToFileURL(path.join(root,'lib/tool-output.js')).href);
 const {retainResult,readResultDetail}=await import(pathToFileURL(path.join(root,'lib/result-details.js')).href);
 const {installHoudiniExecutionLog,LIVE_JOB_KIND,LIVE_JOB_RESULT,JOB_EXECUTION_RECORD,executionResult}=await import(pathToFileURL(path.join(root,'lib/dsh-adapter.js')).href);
 const ctx=new Context();
-await ctx.plugin(SystemPrompt);await ctx.plugin(ToolRuntime);await ctx.plugin(SessionProjectionRegistry);await ctx.plugin(AgentRegistry);
-ctx.tools.setExecutor(new NativeExecution.NativeToolExecutor(ctx));
+await ctx.plugin(PersistedSessionDataService);await ctx.plugin(SessionProjectionRegistry);await ctx.plugin(SystemPrompt);await ctx.plugin(ToolRuntime);await ctx.plugin(AgentRegistry);
+ctx.tools.setRoot(new NativeExecution.NativeToolRegistry());
 await ctx.plugin(LocalJobs);let controls=await ctx.plugin(ToolJobs,{inlineOutputBytes:0});
 const native=ctx.tools.get('job_output'),presetKey={},preset=createScope(ctx,presetKey);
 installHoudiniExecutionLog(preset.ctx);
@@ -32,7 +40,8 @@ const deferred=()=>{let resolve;const promise=new Promise(yes=>{resolve=yes});re
 async function settled(id,owner){const end=Date.now()+1500;while(['running','stopping'].includes(ctx.jobs.get(id,owner).status)&&Date.now()<end)await tick();
   assert(!['running','stopping'].includes(ctx.jobs.get(id,owner).status),'owned fixture did not settle');await tick()}
 async function ownerFor(id,houdini){
-  const notices=[],wakeups=[],pending=[],session=Session.create(id),owner={id,session,status:'idle',ctx:undefined,
+  const notices=[],wakeups=[],pending=[],log=checkSessionLog(id,buildSessionHeader(id),undefined,undefined,'snapshot');
+  const session=Session.fromData(new ArraySessionData(log,ctx.get('sessionData')),{mode:'create'}),owner={id,session,status:'idle',ctx:undefined,
     inbox:{nextStep:pending,remove(messageId){const index=pending.findIndex(message=>message.id===messageId);if(index>=0)pending.splice(index,1)}},
     followup:message=>{wakeups.push(message);notices.push(message);pending.push(message)},
     inject:message=>{notices.push(message);pending.push(message)}};
@@ -41,13 +50,21 @@ async function ownerFor(id,houdini){
 }
 const selected=await ownerFor('houdini-job-owner',true),other=await ownerFor('standard-job-owner',false);
 let ordinal=0,callId=0;
+const ownerRoots=new WeakMap();
+async function selectRoot(owner,mode){
+  const current=ownerRoots.get(owner);
+  if(current?.mode===mode)return;
+  if(current)await current.dispose();
+  const fork=await owner.ctx.plugin(mode==='ptc'?PtcExecution:NativeExecution,{});
+  ownerRoots.set(owner,{mode,dispose:()=>fork.dispose()});
+}
 async function call(owner,name,args){
-  const executor=await owner.ctx.plugin(name==='run_code'?PtcExecution:NativeExecution,{});
-  try {
-    const id='fixture-'+(++callId),batch=await ctx.tools.execute({calls:[{type:'tool-call',id,name,arguments:JSON.stringify(args)}],
-      agent:owner,signal:new AbortController().signal,log:{turn:1,step:callId}});
-    assert.equal(batch.results.length,1);return batch.results[0].result;
-  }finally{await executor?.dispose()}
+  await selectRoot(owner,name==='run_code'?'ptc':'native');
+  const id='fixture-'+(++callId),batch=await ctx.tools.execute({calls:[{type:'tool-call',id,name,arguments:JSON.stringify(args)}],
+    agent:owner,signal:new AbortController().signal,log:{turn:1,step:callId}});
+  assert.equal(batch.results.length,1);
+  if(name==='run_code')await selectRoot(owner,'native');
+  return batch.results[0].result;
 }
 function bridgeFor({cancelFinishes=false}={}) {
   const serial=++ordinal,jobId=serial.toString(16).padStart(12,'0'),runtimeId='a'.repeat(32),terminal=deferred();
