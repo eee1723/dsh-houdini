@@ -22,7 +22,7 @@ DSH-Houdini 是官方 **DeepSeek Harness（DSH）Desktop** 的标准插件。它
 
 | 当前插件 | 精确支持的 DSH | Houdini | 平台 |
 |---|---|---|---|
-| `0.2.0` | `0.3.0-rc.2` | 21.0 / 22.0 | Windows x64 |
+| `0.2.1` | `0.3.0-rc.3` / `0.3.0-rc.2` | 21.0 / 22.0 | Windows x64 |
 
 旧版 DSH 的插件对应关系、实测构建与待验证范围见[安装指南](docs/setup.md)和[兼容清单](dsh-runtime-compatibility.json)。
 
@@ -87,10 +87,10 @@ https://raw.githubusercontent.com/eee1723/dsh-houdini/main/market/index.json
 在 Desktop 打开 **插件 → 添加插件**，选择 npm 官方源或 npmmirror，填写并安装：
 
 ```text
-dsh-houdini@0.2.0
+dsh-houdini@0.2.1
 ```
 
-也可以从 [GitHub Release](https://github.com/eee1723/dsh-houdini/releases/tag/v0.2.0) 下载完整 `.tgz`，在添加入口填写本地绝对路径。**不要选择 GitHub 的 Source code 压缩包代替发行包。**
+也可以从 [GitHub Release](https://github.com/eee1723/dsh-houdini/releases/tag/v0.2.1) 下载完整 `.tgz`，在添加入口填写本地绝对路径。**不要选择 GitHub 的 Source code 压缩包代替发行包。**
 
 ### 2. 连接一个工程
 
@@ -160,7 +160,7 @@ dsh-houdini@0.2.0
 
 ## 兼容与验证状态
 
-当前版本面向 Windows x64、DSH `0.3.0-rc.2` 和 Houdini 21.0／22.0。已记录的官方 Desktop 插件组合、隔离 H21／H22 执行检查与具体构建见[兼容清单](dsh-runtime-compatibility.json)。
+当前版本面向 Windows x64、DSH `0.3.0-rc.3`（兼容 `0.3.0-rc.2`）和 Houdini 21.0／22.0。已记录的官方 Desktop 插件组合、隔离 H21／H22 执行检查与具体构建见[兼容清单](dsh-runtime-compatibility.json)。
 
 以下结论不能互相替代：
 
