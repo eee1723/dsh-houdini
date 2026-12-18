@@ -22,7 +22,7 @@ It is **not** a second chat client or private Host, not merely a text-to-image t
 
 | Current plugin | Exact DSH target | Houdini | Platform |
 |---|---|---|---|
-| `0.2.1` | `0.3.0-rc.3` / `0.3.0-rc.2` | 21.0 / 22.0 | Windows x64 |
+| `0.2.2` | `0.3.0-rc.4` / `0.3.0-rc.3` / `0.3.0-rc.2` | 21.0 / 22.0 | Windows x64 |
 
 For older DSH mappings, tested builds and remaining verification gaps, see the [setup guide](docs/setup.md) and [compatibility manifest](dsh-runtime-compatibility.json).
 
@@ -87,10 +87,10 @@ If your Desktop has no Discover tab, use the exact package for your DSH version 
 In Desktop, open **Plugins → Add plugin**, select the official npm registry or npmmirror, and install:
 
 ```text
-dsh-houdini@0.2.1
+dsh-houdini@0.2.2
 ```
 
-Alternatively, download the complete `.tgz` from the [GitHub Release](https://github.com/eee1723/dsh-houdini/releases/tag/v0.2.1) and enter its absolute local path in the same interface. **Do not substitute GitHub's Source code archive for the release package.**
+Alternatively, download the complete `.tgz` from the [GitHub Release](https://github.com/eee1723/dsh-houdini/releases/tag/v0.2.2) and enter its absolute local path in the same interface. **Do not substitute GitHub's Source code archive for the release package.**
 
 ### 2. Connect a project
 
@@ -160,7 +160,7 @@ This tool operates on real projects; it is not a sandbox for untrusted code. Bef
 
 ## Compatibility and verification status
 
-This release targets Windows x64, DSH `0.3.0-rc.3` (also compatible with `0.3.0-rc.2`) and Houdini 21.0/22.0. Recorded official Desktop plugin combinations, isolated H21/H22 execution checks and exact builds are listed in the [compatibility manifest](dsh-runtime-compatibility.json).
+This release targets Windows x64, DSH `0.3.0-rc.4` (also compatible with `0.3.0-rc.3` / `0.3.0-rc.2`) and Houdini 21.0/22.0. Recorded official Desktop plugin combinations, isolated H21/H22 execution checks and exact builds are listed in the [compatibility manifest](dsh-runtime-compatibility.json).
 
 These are separate claims:
 
