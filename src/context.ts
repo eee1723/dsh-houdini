@@ -21,7 +21,7 @@ function derivesFrom(entry: ToolDefinition | undefined, target: ToolDefinition):
 }
 
 function sdkDeclares(text: string, name: string): boolean {
-  return new RegExp(`^\\s*(?:${name}|"${name}")\\s*:`, 'm').test(text)
+  return new RegExp(`^\\s*tools(?:\\.${name}|\\["${name}"\\])\\s*:\\s*\\(`, 'm').test(text)
 }
 
 function isInspectAdmitted(

@@ -24,8 +24,10 @@ const old=fixtureSession('old-conversation',{agentPreset:'houdini',cwd})
 old.append('tool/call',{callId:'already-executed',name:'houdini_exec',arguments:'{}'})
 agents.set(old.id,{id:old.id,status:'idle',session:old})
 ctx.provide('agents',{get:id=>agents.get(id)})
-ctx.provide('workspaceRegistry',{list:()=>[{id:'old-workspace',path:cwd,title:'old',sessionIds:[old.id]}],archivedSessionIds:[],
-  create:async directory=>({id:'new-workspace',path:directory,title:'new',sessionIds:[]}),
+const envDirs=new Map([['env-old',cwd]])
+ctx.provide('workspaceRegistry',{list:()=>[{id:'old-workspace',defaultEnvironmentId:'env-old',title:'old',sessionIds:[old.id]}],archivedSessionIds:[],
+  environments:{mainDirectory:id=>envDirs.get(id)},
+  create:async directory=>{envDirs.set('env-new',directory);return {id:'new-workspace',defaultEnvironmentId:'env-new',title:'new',sessionIds:[]}},
   relocateSession(){throw Error('target selection must not move cwd')}})
 ctx.provide('sessions',{flush:async()=>true})
 ctx.provide('sessionQuery',{readSession(){throw Error('Open Workspace must never scan conversation histories')}})

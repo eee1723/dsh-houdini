@@ -31,7 +31,7 @@ async function fixture(options={}){
  const uiWorkspace={openSession:id=>{opened.push(id);if(!options.rejectSelection)current.set({key:id});layout.selectPanel()}}
  const sessionStatus=store(new Map())
  const injectedDeps=[]
- const services={connection,layout,uiSession:{adapter:{current},sessionStatus},'uiSession.sessionStatus':sessionStatus,uiWorkspace,
+ const services={connection,layout,uiSession:{adapter:{current},sessionStatus},'uiSession:sessionStatus':sessionStatus,uiWorkspace,
   sessions:{list:sessions,refresh:async()=>{if(refreshGate)await refreshGate.promise},refreshProjections:async()=>{}},workspaces:{list:workspaces},
   configForms:{whileServed:(_names,fn)=>fn(),get:()=>({})},
   slots:{inject:(_name,install)=>{const stop=install();if(stop)disposers.push(stop);return stop},register:(entry,Component)=>{
@@ -44,7 +44,7 @@ async function fixture(options={}){
  const plugin=load.factory(name=>{if(name==='react')return React;throw Error(name)})
  const scope={get:name=>services[name],effect:fn=>{const stop=fn();if(stop)disposers.push(stop)}}
  plugin.apply({get:scope.get,effect:scope.effect,inject:(deps,fn)=>{injectedDeps.push(deps);return fn(scope)}})
- assert(injectedDeps.some(deps=>Array.isArray(deps)&&deps.includes('uiSession.sessionStatus')),'desktop UI injects uiSession.sessionStatus for DSH 0.3')
+ assert(injectedDeps.some(deps=>Array.isArray(deps)&&deps.includes('uiSession:sessionStatus')),'desktop UI injects uiSession:sessionStatus for DSH 0.4')
  await flush()
  function intent(sequence,selection=target){const request=pending.shift();assert(request,'navigation consumer has an outstanding long poll');request.resolve({sequence,selection})}
  return {target,opened,acks,calls,slotsMap,sessions,workspaces,current,generation,layout,document,window,

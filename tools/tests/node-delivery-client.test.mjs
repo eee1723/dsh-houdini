@@ -61,7 +61,7 @@ function assemble(events) {
 const executorId='a'.repeat(32), uuid='c'.repeat(32)
 const ctx=await fixtureProjectionContext(new cordis.Context())
 ctx.provide('workingDirectory',{ensure:async()=>process.cwd()})
-new SystemPrompt(ctx,{})
+await ctx.plugin(SystemPrompt,{}).await()
 const runtime=new ToolRuntime(ctx)
 const nativeRegistry=new NativeToolRegistry(),ptcRegistry=new PtcToolRegistry(ctx,{name:RUN_CODE_NAME})
 let releaseExecutor

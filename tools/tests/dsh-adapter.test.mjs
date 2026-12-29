@@ -22,7 +22,7 @@ const ctx=await fixtureProjectionContext(new Context())
 ctx.provide('workingDirectory',{ensure:async()=>process.cwd()})
 const outcomeFixtures=process.env.DSH_OUTCOME_FIXTURE
   ? JSON.parse(fs.readFileSync(process.env.DSH_OUTCOME_FIXTURE,'utf8')) : null
-new SystemPrompt(ctx,{})
+await ctx.plugin(SystemPrompt,{}).await()
 const tools=new ToolsService(ctx,{})
 const nativeRegistry=new NativeToolRegistry(),ptcRegistry=new PtcToolRegistry(ctx,{name:RUN_CODE_NAME})
 let releaseExecutor
@@ -196,7 +196,7 @@ if (outcomeFixtures) {
 // must never cut the PTC audit JSON in its middle or lose later failure facts.
 const spillCtx=await fixtureProjectionContext(new Context())
 spillCtx.provide('workingDirectory',{ensure:async()=>process.cwd()})
-new SystemPrompt(spillCtx,{})
+await spillCtx.plugin(SystemPrompt,{}).await()
 const spillRuntime=new ToolsService(spillCtx)
 new PtcToolRegistry(spillCtx,{name:RUN_CODE_NAME}).mountRoot()
 const spillCopies=[]

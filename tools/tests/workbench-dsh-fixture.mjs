@@ -50,7 +50,7 @@ export function apply(ctx) {
           response={ok:true,idle:agent.status==='idle',started:agent.session.snapshotEvents().some(event=>event.type==='turn/start'),
             turns:agent.session.snapshotEvents().filter(event=>event.type==='turn/start').length,
             title:ctx.sessionTitle.get(agent.session)??null,
-            workspaces:ctx.workspaceRegistry.list().map(workspace=>({id:workspace.id,path:workspace.path,sessionIds:workspace.sessionIds}))}
+            workspaces:ctx.workspaceRegistry.list().map(workspace=>({id:workspace.id,path:ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId),sessionIds:workspace.sessionIds}))}
         } else if(input.action==='targets') {
           response={ok:true,...await ctx.houdiniTargets.list({sessionId:agent.id})}
         } else if(input.action==='select') {

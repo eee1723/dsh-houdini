@@ -1787,8 +1787,8 @@ function recordedJobExecution(event) {
           });
         }); });
       });
-      if (typeof ctx.inject === "function") ctx.inject(["connection", "uiSession", "uiSession.sessionStatus", "sessions", "uiWorkspace"], function (scope) {
-        var desktop = createHoudiniDesktopUi(scope.get("connection"), scope.get("uiSession"), scope.get("sessions"), scope.get("uiWorkspace"), scope.get("uiSession.sessionStatus"));
+      if (typeof ctx.inject === "function") ctx.inject(["connection", "uiSession", "uiSession:sessionStatus", "sessions", "uiWorkspace"], function (scope) {
+        var desktop = createHoudiniDesktopUi(scope.get("connection"), scope.get("uiSession"), scope.get("sessions"), scope.get("uiWorkspace"), scope.get("uiSession:sessionStatus"));
         scope.effect(function () { return desktop.dispose; });
         [["conversation.input.left", "houdini-initial-project", desktop.Blank],
           ["conversation.input.left", "houdini-initial-window-pin", desktop.BlankPin],

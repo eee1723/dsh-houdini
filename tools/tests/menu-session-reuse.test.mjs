@@ -22,11 +22,12 @@ const baseline={executor_id:'a'.repeat(32),registration_id:'b'.repeat(32),runtim
  scene_epoch:'e'.repeat(32),state:'registered',task_id:agent.id,hip_path:path.join(directory,'owned.hip'),
  workspace_path:directory,hip_is_new:false,workbench:true}
 let record={...baseline},afterResolve=()=>{},duringVerify=async()=>{},resolveError=null,creates=0,selections=0
-const archived=[],workspaces=[{id:'native-workspace',sessionIds:[agent.id],path:directory}],agents=new Map([[agent.id,agent]])
+const archived=[],environments=new Map([['env-native',directory]]),workspaces=[{id:'native-workspace',sessionIds:[agent.id],defaultEnvironmentId:'env-native'}],agents=new Map([[agent.id,agent]])
 const binding=new ExecutorBinding(session=>foldExecutorBinding(session.snapshotEvents()))
 await binding.select(origin,baseline,new AbortController().signal)
-ctx.provide('workspaceRegistry',{archivedSessionIds:archived,list:()=>workspaces,create:async directory=>{
- const value={id:'created-workspace',sessionIds:[],path:directory};workspaces.push(value);return value
+ctx.provide('workspaceRegistry',{archivedSessionIds:archived,list:()=>workspaces,environments:{mainDirectory:id=>environments.get(id)},create:async directory=>{
+ const envId='env-created-'+workspaces.length;environments.set(envId,directory)
+ const value={id:'created-workspace',sessionIds:[],defaultEnvironmentId:envId};workspaces.push(value);return value
 }})
 ctx.provide('sessionController',{
  resolveAgent:async id=>{await Promise.resolve();if(resolveError)throw resolveError;afterResolve();return agents.has(id)?{agent:agents.get(id)}:{error:{code:'session/not-found'}}},

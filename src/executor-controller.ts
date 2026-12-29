@@ -16,7 +16,9 @@ export class ExecutorController extends TypertRemoteService {
 
   private async workspaceFor(directory:string,isNew:boolean) {
     const same=(value:string)=>process.platform==='win32'?path.resolve(value).toLowerCase()===path.resolve(directory).toLowerCase():path.resolve(value)===path.resolve(directory)
-    const existing=this.ctx.workspaceRegistry.list().find(item=>same(item.path))
+    const mainDirectory=(item:ReturnType<typeof this.ctx.workspaceRegistry.list>[number])=>
+      this.ctx.workspaceRegistry.environments.mainDirectory(item.defaultEnvironmentId)
+    const existing=this.ctx.workspaceRegistry.list().find(item=>same(mainDirectory(item)))
     if(existing)return existing
     let title:string|undefined
     if(isNew) {

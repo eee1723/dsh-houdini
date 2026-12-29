@@ -71,11 +71,11 @@ async function directSourceUpdateEligibility(installed,label){
  assert.equal(installed.update,undefined,'A tarball dependency must not inherit registry update eligibility')
  const before=await bundle()
  await plugins()
- await click(`document.querySelector('[data-plugin-package="dsh-houdini"] button[aria-label]')`,'Native tarball package details')
- await until('document.querySelector("[data-plugin-detail=dsh-houdini]")','Native direct-source detail page')
+ await selectPlugin('dsh-houdini','Native tarball package details')
  await until(`["https://github.com/eee1723/dsh-houdini","https://github.com/eee1723/dsh-houdini/blob/main/docs/setup.md","https://github.com/eee1723/dsh-houdini/issues"].every(href=>document.querySelector('[data-plugin-detail=dsh-houdini] a[href="'+href+'"]'))`, 'Repository, guide and issues on enabled plugin page')
+ await openVersionsPanel('dsh-houdini')
  await shot(label+'-detail')
- assert.equal(await evaluate('!!document.querySelector("[data-plugin-versions]")'),false)
+ assert.equal(await evaluate('!!document.querySelector("[data-plugin-versions] [role=status], [data-plugin-versions] button")'),false)
  const listing=await rpc('pluginManager/listVersions',{name:'dsh-houdini'})
  assert.equal(listing.status,'refused');assert.equal(listing.problem,'not-updatable')
  const duplicate=await rpc('pluginManager/inspect',{spec:'dsh-houdini'})
@@ -89,7 +89,7 @@ async function directSourceUpdateEligibility(installed,label){
 async function nativeHistory(sessionId){
  const projection=await rpc('session/projections',{request:{sessionId}})
  assert(projection&&Number.isSafeInteger(projection.asOfSeq),'Native current projection must supply its exact event cut')
- const history=await rpc('session/page',{request:{address:{kind:'session',sessionId},throughSeq:projection.asOfSeq,maxMessages:100}})
+ const history=await rpc('session/events',{request:{address:{kind:'session',sessionId},throughSeq:projection.asOfSeq,maxMessages:100}})
  const failed=history.records.find(row=>row.event.type==='tool/result'&&row.event.data.message?.isError||row.event.type==='tool/ptc-dispatch'&&row.event.data.isError)
  if(failed)throw Error('Actual Native tool failed: '+JSON.stringify(failed.event.data))
  return history
@@ -119,7 +119,7 @@ async function nativeState(check=false,kind='migration'){
   return state
  }
  const state=JSON.parse(await fs.readFile(stateFile,'utf8'))
- const page=await rpc('session/page',{request:{address:{kind:'session',sessionId:state.sessionId},throughSeq:state.throughSeq,maxMessages:100}})
+ const page=await rpc('session/events',{request:{address:{kind:'session',sessionId:state.sessionId},throughSeq:state.throughSeq,maxMessages:100}})
  assert.deepEqual(page.records,state.records,'Source migration/update changed the original native conversation records')
  const projection=await rpc('session/projections',{request:{sessionId:state.sessionId}})
  assert.deepEqual(projection.values.modelSelection,state.modelSelection,'Source migration/update changed the recorded model selection')
@@ -140,8 +140,7 @@ async function directMigrationLatest(before){
  report.migrationRegistrySource={version:migrated.version,source:migrated.source,enabled:migrated.enabled,update:migrated.update}
  const updatesBefore=report.uiMethods['pluginManager/updateBundle']??0
  await plugins()
- await click(`document.querySelector('[data-plugin-package="dsh-houdini"] button[aria-label]')`,'Native migrated current-release details')
- await until('document.querySelector("[data-plugin-versions]")','Native migrated registry Versions section')
+ await openVersionsPanel('dsh-houdini')
  await until('/已是最新版本|Up to date/.test(document.querySelector("[data-plugin-versions]")?.innerText||"")','Native registry Versions actually reports up to date')
  const listing=await rpc('pluginManager/listVersions',{name:'dsh-houdini',options:{registry:config.expectedRegistry}})
  assert.equal(listing.status,'listed');assert.equal(listing.installed,config.expectedVersion);assert.equal(listing.versions.length,0)
@@ -151,7 +150,7 @@ async function directMigrationLatest(before){
  report.nativeVersionsObservation={text:await evaluate('document.querySelector("[data-plugin-versions]").innerText'),registry:listing.registry,installed:listing.installed,newerVersions:listing.versions.length}
  report.migratedByOfficialCli=true;report.updatedByNativeUi=false;report.updatedByNativeApi=false
  await shot('migration-direct-native-up-to-date')
- await plugins();await click(enableSwitch(),'Native enable after direct CLI migration and upgrade')
+ await plugins();await selectPlugin('dsh-houdini','Select migrated Houdini plugin');await click(enableSwitch(),'Native enable after direct CLI migration and upgrade')
  await until(async()=>(await rpc('agentPresets/list')).presets.some(row=>row.id==='houdini'&&!row.broken),'Directly migrated package actually supplies Houdini')
  await until(switchState(true),'Directly migrated switch reflects explicit enablement')
  await preservedRoster(before,true);await nativeState(true)
@@ -160,10 +159,37 @@ async function directMigrationLatest(before){
  report.otherModesAndDefaultPreserved=true
 }
 async function plugins(){await click(button('/^(插件|Plugins)$/'),'Native Plugins navigation')}
-const installedTab=`[...document.querySelectorAll('[role=tab]')].find(e=>/^(已安装|Installed)$/.test(e.textContent.trim()))`
+async function selectPlugin(name,label='Select plugin '+name){
+ const detail=`document.querySelector('[data-plugin-detail=${JSON.stringify(name)}]')`
+ if(!(await evaluate(`!!(${detail})`))){
+  await click(`document.querySelector('[data-plugin-package=${JSON.stringify(name)}] button[aria-label]')`,label)
+  await until(detail,'Native plugin detail page '+name)
+ }
+}
+async function openVersionsPanel(name){
+ await selectPlugin(name,'Native package details '+name)
+ await until('document.querySelector("[data-plugin-versions]")','Native plugin versions section')
+ const needsTab=await evaluate(`(()=>{const aside=document.querySelector('[data-plugin-detail=${JSON.stringify(name)}] [data-package-info]');return !!aside&&aside.hidden})()`)
+ if(needsTab){
+  await click(`[...document.querySelectorAll('[data-plugin-detail=${JSON.stringify(name)}] [role=tab]')].find(e=>/^(版本信息|Version information)$/.test(e.textContent.trim()))`,'Native plugin version information tab')
+  await until(`(()=>{const aside=document.querySelector('[data-plugin-detail=${JSON.stringify(name)}] [data-package-info]');return !!aside&&!aside.hidden})()`,'Native plugin version information visible')
+ }
+}
+async function uninstallHoudini(){
+ await selectPlugin('dsh-houdini','Native installed package details')
+ const direct=`[...document.querySelectorAll('[data-plugin-detail="dsh-houdini"] button[aria-label]')].find(e=>/^(卸载 |Uninstall )/.test(e.getAttribute('aria-label')||'')&&/Houdini|dsh-houdini/i.test(e.getAttribute('aria-label')||''))`
+ if(await evaluate(`!!(${direct})`)){
+  await click(direct,'Native uninstall only owned plugin')
+ }else{
+  await click(`[...document.querySelectorAll('[data-plugin-detail="dsh-houdini"] button[aria-haspopup=menu]')].find(e=>/^(更多|More)$/.test(e.getAttribute('aria-label')||''))`,'Native plugin more actions menu')
+  await click(`[...document.querySelectorAll('[role=menuitem]')].find(e=>/^(卸载|Uninstall)$/.test(e.textContent.trim()))`,'Native uninstall menu item')
+ }
+}
+const installedTab=`[...document.querySelectorAll('[role=tab]')].find(e=>/^(我的|My plugins|已安装|Installed)$/.test(e.textContent.trim()))`
 async function chooseMarketVersion(){
  const modal="[...document.querySelectorAll('[role=dialog]')].at(-1)"
- await click(`document.querySelector('[data-plugin-package="@deepseek-ai/dsh-experimental-plugin-market-bundle"] [role=switch]')`,'Enable experimental plugin index')
+ await selectPlugin('@deepseek-ai/dsh-experimental-plugin-market-bundle','Select experimental plugin index')
+ await click(`document.querySelector('[data-plugin-detail="@deepseek-ai/dsh-experimental-plugin-market-bundle"] [role=switch]')`,'Enable experimental plugin index')
  // Enabling the bundle can reload the client after its tab first appears.
  await until(async()=>{
   if(await evaluate(`!!document.querySelector('[data-plugin-tab="discover"]')`))return true
@@ -210,7 +236,9 @@ async function install(spec,label,enable){
   return evaluate(`(()=>{
    const ready=(${button('/^(立即启用|Enable now)$/')});if(ready&&!ready.disabled&&ready.getBoundingClientRect().width)return true;
    const dialog=[...document.querySelectorAll('[role=dialog]')].some(e=>e.getBoundingClientRect().width);
-   const toggle=(${enableSwitch()});return !dialog&&!!toggle&&!toggle.disabled&&toggle.getBoundingClientRect().width>0;
+   const toggle=(${enableSwitch()});
+   const entry=document.querySelector('[data-plugin-package="dsh-houdini"] button[aria-label]');
+   return !dialog&&((!!toggle&&!toggle.disabled&&toggle.getBoundingClientRect().width>0)||(!!entry&&entry.getBoundingClientRect().width>0));
   })()`)
  },label+' completed Native dialog')
  const installed=await until(async()=>{const row=await bundle();return row?.installed&&typeof row.version==='string'?row:null},label+' actual installed bundle')
@@ -222,11 +250,13 @@ async function install(spec,label,enable){
  await shot(label+'-installed-disabled')
  if(enable){
   const immediate=await evaluate(`!!(${button('/^(立即启用|Enable now)$/')})`)
+  if(!immediate)await selectPlugin('dsh-houdini','Select newly installed Houdini plugin')
   await click(immediate?button('/^(立即启用|Enable now)$/'):enableSwitch(),'Native explicit enable')
   report[label].enableEntry=immediate?'installation-result':'installed-plugin-switch'
   await until(async()=>{const row=await bundle();return row?.enabled},label+' enabled bundle')
   await until(async()=>{const roster=await rpc('agentPresets/list');return roster.presets.some(row=>row.id==='houdini'&&!row.broken)},'actual Houdini preset after Native enable')
   if(config.marketIndex)await click(installedTab,'View enabled plugin in Installed')
+  await selectPlugin('dsh-houdini','Verify enabled Houdini switch')
   await until(switchState(true),'native installed switch reflects enabled state')
   report[label].enabledByUi=true
  }else{
@@ -352,9 +382,8 @@ try{
   const listing=await rpc('pluginManager/listVersions',{name:'dsh-houdini',options:{registry:config.updateRegistry}})
   assert.equal(listing.status,'listed',JSON.stringify(listing))
   assert(listing.versions.some(row=>row.version===config.expectedVersion&&!row.incompatible))
-  await click(`document.querySelector('[data-plugin-package="dsh-houdini"] button[aria-label]')`,'Native old registry package details')
-  await until('document.querySelector("[data-plugin-versions]")','Native registry versions section')
-  const updateButton=`[...document.querySelectorAll('button')].find(e=>e.textContent.trim()===${JSON.stringify('更新到 '+config.expectedVersion)}||e.textContent.trim()===${JSON.stringify('Update to '+config.expectedVersion)})`
+  await openVersionsPanel('dsh-houdini')
+  const updateButton=`[...document.querySelectorAll('button')].find(e=>[${JSON.stringify('升级到 '+config.expectedVersion)},${JSON.stringify('更新到 '+config.expectedVersion)},${JSON.stringify('Update to '+config.expectedVersion)}].includes(e.textContent.trim())&&e.getBoundingClientRect().width)`
   await until(updateButton,'Native compatible update button')
   await shot('registry-compatible-update-button')
   const updateCallsBefore=report.uiMethods['pluginManager/updateBundle']||0
@@ -376,7 +405,7 @@ try{
   await shot('registry-native-update-result')
   await click(`document.querySelector('[role=dialog] button[aria-label="关闭"], [role=dialog] button[aria-label="Close"]')`,'Native completed update close')
   await until(`document.querySelector('[data-plugin-detail="dsh-houdini"]')?.textContent.includes(${JSON.stringify(config.expectedVersion)})`,'actual native details display the candidate version')
-  await shot('registry-updated-details');await plugins()
+  await shot('registry-updated-details');await plugins();await selectPlugin('dsh-houdini','Select updated Houdini plugin')
   if(!previous.enabled)await click(enableSwitch(),'Native enable after host/plugin upgrade')
   await until(async()=>(await rpc('agentPresets/list')).presets.some(row=>row.id==='houdini'&&!row.broken),'updated candidate actually enabled')
   await until(switchState(true),'native updated switch reflects enabled state')
@@ -411,6 +440,7 @@ try{
   }
   await until(async()=>{const current=await bundle();return current.version===config.expectedVersion&&current.enabled},'native failed update restores the enabled frozen candidate')
   await until(async()=>(await rpc('agentPresets/list')).presets.some(row=>row.id==='houdini'&&!row.broken),'restored candidate actually supplies Houdini')
+  await selectPlugin('dsh-houdini','Select restored Houdini plugin')
   await until(switchState(true),'native restored switch reflects enabled state')
   await preservedRoster(before,true);await shot('registry-failed-fixture-restored')
   if(config.diagnoseLoadFailure&&!report.automaticFailureRecoveryVerified)report.explicitFailureRecoveryVerified=true
@@ -496,9 +526,10 @@ try{
   await click(`document.querySelector('[data-row-key="session:${initial.sessionId}"]')`,'Native original default blank')
   const standard=await until(NATIVE_SELECTION,'Native default conversation remains selected')
   assert.equal(standard.sessionId,initial.sessionId);assert.equal(standard.agentPreset,'standard')
-  await plugins();await click(enableSwitch(),'Native disable owned plugin switch')
+  await plugins();await selectPlugin('dsh-houdini','Select Houdini plugin for lifecycle toggle');await click(enableSwitch(),'Native disable owned plugin switch')
   await until(async()=>{const row=await bundle();return row&&row.enabled===false},'actual package disabled')
   await until(async()=>!(await rpc('agentPresets/list')).presets.some(row=>row.id==='houdini'),'Houdini mode removed after Native disable')
+  await selectPlugin('dsh-houdini','Ensure disabled Houdini plugin selected')
   await until(switchState(false),'native switch actually reflects disabled state before another click')
   await preservedRoster(before,false)
   assert.equal(await evaluate('!!document.querySelector("[data-houdini-project-label],[data-houdini-video-settings]")'),false)
@@ -506,12 +537,11 @@ try{
   await click(enableSwitch(),'Native re-enable owned plugin switch')
   await until(async()=>{const row=await bundle();return row?.enabled},'actual package re-enabled')
   await until(async()=>(await rpc('agentPresets/list')).presets.some(row=>row.id==='houdini'),'Houdini mode restored after Native re-enable')
+  await selectPlugin('dsh-houdini','Ensure re-enabled Houdini plugin selected')
   await until(switchState(true),'native switch actually reflects re-enabled state')
   await preservedRoster(before,true)
   if(!config.updateFromVersion){
-  await click(`document.querySelector('[data-plugin-package="dsh-houdini"] button[aria-label]')`,'Native installed package details')
-  await until('document.querySelector("[data-plugin-detail=dsh-houdini]")','Native plugin detail page')
-  await click(`[...document.querySelectorAll('button[aria-label]')].find(e=>/^(卸载 |Uninstall )/.test(e.getAttribute('aria-label'))&&/Houdini|dsh-houdini/i.test(e.getAttribute('aria-label')))`,'Native uninstall only owned plugin')
+  await uninstallHoudini()
   await click(button('/^(卸载|Uninstall)$/',`[...document.querySelectorAll('[role=dialog]')].at(-1)`),'Native uninstall confirmation')
   await until(async()=>!(await bundle()),'owned plugin actually uninstalled by Native UI')
   await preservedRoster(before,false)

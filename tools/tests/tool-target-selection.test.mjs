@@ -95,7 +95,7 @@ try {
   const fake={targetExecutorId:undefined,exec:async()=>value,listUi:async()=>value,captureUi:async()=>value,forRuntime(){return this},
     submitJob:async()=>({jobId:job,requestReceipt:{request_ref:refA,runtime_id:runtimeA}}),jobStatus:async()=>({...value,jobId:job,status:'done'})}
   const toolsContext=await fixtureProjectionContext(new Context()),observers=[]
-  new SystemPrompt(toolsContext,{})
+  await toolsContext.plugin(SystemPrompt,{}).await()
   const tools=new ToolsService(toolsContext)
   tools.setRoot(new NativeToolRegistry())
   toolsContext.provide('houdiniRecovery',{beforeWrite:async agent=>restored.push(agent.id)})

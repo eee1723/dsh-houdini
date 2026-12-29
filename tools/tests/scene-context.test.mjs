@@ -32,7 +32,7 @@ const projectionCtx=await fixtureProjectionContext({tools:{get:(name)=>name==='h
 installSceneContext(projectionCtx,bridge)
 const session=createFixtureSession('scene-native-context'),agent={session,model:{current:()=>undefined}}
 const promptContext=await fixtureProjectionContext(new Context())
-new SystemPrompt(promptContext,{})
+await promptContext.plugin(SystemPrompt,{}).await()
 for(const section of registered)promptContext.systemPrompt.context(section)
 async function assemble(message,contexts=registered.map(c=>({name:c.name,text:c.text({agent})})),tools=[{name:'houdini_inspect'}],toolStep) {
   if (message) {hooks['agent/inbox/inserted']({agent,message});hooks['agent/inbox/claimed']({agent,message})}

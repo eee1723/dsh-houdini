@@ -212,7 +212,7 @@ export function apply(ctx) {
                     assert error.code == 401
                 listed = rpc('session/list', {'_request': {}})
                 assert any(item['sessionId'] == session_id for item in listed['items'])
-            page = rpc('session/page', {'request': {'address': {'kind': 'session', 'sessionId': session_id},
+            page = rpc('session/events', {'request': {'address': {'kind': 'session', 'sessionId': session_id},
                 'throughSeq': through_seq, 'maxMessages': 20}})
             assert sentence in json.dumps(page, ensure_ascii=False), 'Native persisted Session content became unreadable'
             assert (manifest_path.read_bytes(), patch_path.read_bytes()) == profile_snapshot, 'Host changed existing dependencies or user settings'

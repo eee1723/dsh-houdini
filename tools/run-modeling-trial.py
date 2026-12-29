@@ -392,7 +392,7 @@ def run_trial(result: dict) -> None:
                                                 "provider": PROVIDER, "model": MODEL}})
         def session_audit():
             baseline = rpc('session/projections', {'request': {'sessionId': session_id}})
-            page = rpc('session/page', {'request': {'address': {'kind': 'session', 'sessionId': session_id},
+            page = rpc('session/events', {'request': {'address': {'kind': 'session', 'sessionId': session_id},
                 'throughSeq': baseline['asOfSeq'], 'maxMessages': 50,
                 'turnWindow': {'minMessages': 1, 'minTurns': 1}}})
             return baseline, page['records']

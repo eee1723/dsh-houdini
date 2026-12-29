@@ -46,7 +46,7 @@ async function ownerFor(id,houdini){
     followup:message=>{wakeups.push(message);notices.push(message);pending.push(message)},
     inject:message=>{notices.push(message);pending.push(message)}};
   const scope=createScope(ctx,owner,houdini?{parent:presetKey}:{});owner.ctx=scope.ctx;
-  await ctx.agents.register(owner);return {owner,scope,notices,wakeups};
+  ctx.agents.enter(owner);await ctx.agents.announce(owner,'startup');return {owner,scope,notices,wakeups};
 }
 const selected=await ownerFor('houdini-job-owner',true),other=await ownerFor('standard-job-owner',false);
 let ordinal=0,callId=0;

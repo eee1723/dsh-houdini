@@ -294,7 +294,7 @@ try {
     // The real 0.3 registries snapshot the complete structured result while
     // persisting only presentation metadata/content, in native and PTC paths.
     await fixtureProjectionContext(storageContext);
-    new SystemPrompt(storageContext,{});
+    await storageContext.plugin(SystemPrompt,{}).await();
     const registry=new ToolsService(storageContext,{});
     registry.register(defineTool({name:'original_result',description:'Fixture result',parameters:{},
       output:{schema:execOutputSchema,render:(_args,value)=>renderExec(value),presentationMeta:(_args,value)=>execPresentationMeta(value)},
