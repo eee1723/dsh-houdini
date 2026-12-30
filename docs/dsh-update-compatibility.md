@@ -1,6 +1,6 @@
 # DSH 与插件版本适配
 
-插件是官方DSH Desktop的标准bundle，使用宿主原生会话、模型、任务与文件权限。当前插件 **0.3.0** 面向 **0.4.0-rc.1**；旧版 0.2.2 面向 0.3.0-rc.2 / 0.3.0-rc.3 / 0.3.0-rc.4，0.2.1 面向 0.3.0-rc.2 / 0.3.0-rc.3，0.2.0 面向 0.3.0-rc.2，0.1.14 面向 0.2.3-alpha.2 / 0.2.2-rc.5，0.1.13 面向 0.2.2-rc.5，0.1.12 面向 0.2.2-rc.3，0.1.11 面向 0.2.2-rc.1，0.1.6 仍使用其发行包内声明的 rc.3/rc.5，不自动升级既有用户。新版本按下述资格流程核对，不以浮动npm标签推断兼容。当前支持源为[兼容清单](../dsh-runtime-compatibility.json)，开发依赖锁为[package-lock](../package-lock.json)；候选验证、正式发布和用户已加载分别表达，地址以[安装说明](setup.md)为准。
+插件是官方DSH Desktop的标准bundle，使用宿主原生会话、模型、任务与文件权限。当前插件 **0.3.1** 面向 **0.4.0-rc.1 / 0.4.0-rc.2**；旧版 0.3.0 面向 0.4.0-rc.1，0.2.2 面向 0.3.0-rc.2 / 0.3.0-rc.3 / 0.3.0-rc.4，0.2.1 面向 0.3.0-rc.2 / 0.3.0-rc.3，0.2.0 面向 0.3.0-rc.2，0.1.14 面向 0.2.3-alpha.2 / 0.2.2-rc.5，0.1.13 面向 0.2.2-rc.5，0.1.12 面向 0.2.2-rc.3，0.1.11 面向 0.2.2-rc.1，0.1.6 仍使用其发行包内声明的 rc.3/rc.5，不自动升级既有用户。新版本按下述资格流程核对，不以浮动npm标签推断兼容。当前支持源为[兼容清单](../dsh-runtime-compatibility.json)，开发依赖锁为[package-lock](../package-lock.json)；候选验证、正式发布和用户已加载分别表达，地址以[安装说明](setup.md)为准。
 
 ## 宿主所有权与数据兼容边界
 
@@ -83,9 +83,9 @@ Windows窗口置顶是[插件窄适配](../src/desktop-window.ts)，仅处理Hos
 
 ### 0.4.0 接口边界
 
-开发夹具与正式目标均面向[官方 0.4.0-rc.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.1)及其内置 Node 24.22.3、Cordis 4.3.0、Schemastery 3.21.0 与 pnpm 11.28.5。正式包通过 `peerDependencies` 消费 Desktop 提供的宿主依赖（`@deepseek-ai/cordis: ~4.3.0`、`@deepseek-ai/schemastery: ~3.21.0` 及 `@deepseek-ai/dsh-session-store` 等），不捆绑宿主包。实际资格范围由兼容清单维护，剩余验收见[交接](handoff.md#h-06-官方dsh共存与插件边界)。
+开发夹具面向[官方 0.4.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.2)，正式目标覆盖 [0.4.0-rc.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.1) 与 0.4.0-rc.2 及其内置 Node 24.22.3、Cordis 4.3.0、Schemastery 3.21.0 与 pnpm 11.28.5。正式包通过 `peerDependencies` 消费 Desktop 提供的宿主依赖（`@deepseek-ai/cordis: ~4.3.0`、`@deepseek-ai/schemastery: ~3.21.0` 及 `@deepseek-ai/dsh-session-store` 等），不捆绑宿主包。实际资格范围由兼容清单维护，剩余验收见[交接](handoff.md#h-06-官方dsh共存与插件边界)。
 
-DSH 原生准入支持 semver 范围，显式 `engines.dsh` 优先于 peer 回退判断；锁定开发依赖本身不要求用户也锁版。宿主计算范围时包含预发布版本。开放下界或通配符会接纳尚未核对的下一版；去掉 engines 后还会回退到 DSH peer 依赖。发行范围取实际验证过的集合，安装时由「发现」根据每个已发布包的声明选择。由于 0.4.0 升级了 Cordis 4.3 / Schemastery 3.21、工作区环境模型（`workspace.json` v3）以及移除旧端点与服务键，0.3.0 仅面向 0.4.0-rc.1；0.3.0-rc.2/rc.3/rc.4 旧宿主继续留在已发布的 0.2.2，0.2.x 旧宿主继续留在已发布的 0.1.14。
+DSH 原生准入支持 semver 范围，显式 `engines.dsh` 优先于 peer 回退判断；锁定开发依赖本身不要求用户也锁版。宿主计算范围时包含预发布版本。开放下界或通配符会接纳尚未核对的下一版；去掉 engines 后还会回退到 DSH peer 依赖。发行范围取实际验证过的集合，安装时由「发现」根据每个已发布包的声明选择。由于 0.4.0 升级了 Cordis 4.3 / Schemastery 3.21、工作区环境模型（`workspace.json` v3）以及移除旧端点与服务键，0.3.1 面向 0.4.0-rc.1 与 0.4.0-rc.2（旧版 0.3.0 仅面向 0.4.0-rc.1）；0.3.0-rc.2/rc.3/rc.4 旧宿主继续留在已发布的 0.2.2，0.2.x 旧宿主继续留在已发布的 0.1.14。
 
 | 官方合同 | 插件消费与验证 |
 |---|---|
