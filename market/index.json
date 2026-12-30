@@ -8,6 +8,16 @@
       "homepage": "https://github.com/eee1723/dsh-houdini",
       "versions": [
         {
+          "version": "0.3.1",
+          "publishTimestamp": 1798598119,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.4.0-rc.1 || 0.4.0-rc.2"
+          }
+        },
+        {
           "version": "0.3.0",
           "publishTimestamp": 1798539597,
           "source": {
